@@ -18,6 +18,7 @@ use App\Models\PawnPayment;
 use App\Models\Sequence;
 use App\Models\Setting;
 use App\Support\Money;
+use App\Support\PaymentSplit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -150,10 +151,12 @@ class PawnService
     /**
      * Pago: N meses de interés y, opcionalmente, capital. Si el capital cubre todo el saldo, es un RESCATE.
      * Para pagar capital el interés debe quedar al día.
+     *
+     * @param  array{method?: ?string, cash_amount?: float|string|null, qr_amount?: float|string|null}  $paymentMethod  efectivo, QR o mixto (sin datos, efectivo)
      */
-    public function pay(Pawn $pawn, int $months, int $principalCents, CashRegister $register, ?string $notes = null): PawnPayment
+    public function pay(Pawn $pawn, int $months, int $principalCents, CashRegister $register, ?string $notes = null, array $paymentMethod = []): PawnPayment
     {
-        return DB::transaction(function () use ($pawn, $months, $principalCents, $register, $notes) {
+        return DB::transaction(function () use ($pawn, $months, $principalCents, $register, $notes, $paymentMethod) {
             $pawn = Pawn::lockForUpdate()->findOrFail($pawn->id);
             if ($pawn->status !== PawnStatus::Active) {
                 throw ValidationException::withMessages(['pawn' => "El empeño está {$pawn->status->label()}."]);
@@ -176,6 +179,7 @@ class PawnService
             }
 
             $interest = $this->monthlyInterestCents($pawn) * $months;
+            $split = PaymentSplit::resolve($paymentMethod, $interest + $principalCents);
             $paidUntil = CarbonImmutable::parse($pawn->interest_paid_until)->addMonthsNoOverflow($months);
             $type = $isRedemption ? PawnPaymentType::Redemption : ($principalCents > 0 ? PawnPaymentType::Amortization : PawnPaymentType::Interest);
 
@@ -187,6 +191,7 @@ class PawnService
                 'interest_amount' => Money::amount($interest),
                 'principal_amount' => Money::amount($principalCents),
                 'amount' => Money::amount($interest + $principalCents),
+                ...$split->attributesForRecord(),
                 'interest_paid_until' => $paidUntil,
                 'paid_at' => now(),
                 'notes' => $notes,
@@ -205,7 +210,7 @@ class PawnService
                 $pawn->items()->each(fn (PawnItem $item) => $item->update(['status' => PawnItemStatus::Returned]));
             }
 
-            $this->cash->record($register, CashMovementType::PawnPayment, $interest + $principalCents, "{$type->label()} {$payment->number} · {$pawn->number}", $payment);
+            $this->cash->recordPayment($register, CashMovementType::PawnPayment, $split, "{$type->label()} {$payment->number} · {$pawn->number}", $payment);
 
             return $payment;
         });

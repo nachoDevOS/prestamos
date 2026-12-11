@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\CashMovementType;
 use App\Enums\PawnStatus;
+use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Models\CashMovement;
 use App\Models\CollectionVisit;
@@ -294,16 +295,21 @@ class ReportController extends Controller
 
     private function cash(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $movements = CashMovement::whereBetween('occurred_at', [$from, $to])->get();
+        $all = CashMovement::whereBetween('occurred_at', [$from, $to])->get();
+        // Entradas, salidas y neto: solo efectivo (lo que hay en las cajas). Lo cobrado por QR se muestra aparte
+        $movements = $all->filter(fn (CashMovement $m) => $m->method === PaymentMethod::Cash);
         $in = $movements->where('direction', 'in')->sum(fn (CashMovement $m) => Money::cents($m->amount));
         $out = $movements->where('direction', 'out')->sum(fn (CashMovement $m) => Money::cents($m->amount));
+        $qr = $all->filter(fn (CashMovement $m) => $m->method === PaymentMethod::Qr)
+            ->sum(fn (CashMovement $m) => ($m->direction === 'in' ? 1 : -1) * Money::cents($m->amount));
 
-        $rows = $movements->groupBy(fn (CashMovement $m) => $m->type->value.'|'.($m->category ?? ''))->map(function (Collection $group) {
+        $rows = $all->groupBy(fn (CashMovement $m) => $m->type->value.'|'.($m->category ?? '').'|'.$m->method->value)->map(function (Collection $group) {
             $type = $group->first()->type;
 
             return [
                 'type' => $type->label(),
                 'category' => $group->first()->category,
+                'method' => $group->first()->method->label(),
                 'direction' => $type->direction() === 'in' ? 'Entrada' : 'Salida',
                 'count' => $group->count(),
                 'total' => Money::amount($group->sum(fn (CashMovement $m) => Money::cents($m->amount))),
@@ -312,15 +318,17 @@ class ReportController extends Controller
 
         return [
             'summary' => [
-                ['label' => 'Entradas', 'value' => Money::format($in), 'tone' => 'green'],
-                ['label' => 'Salidas', 'value' => Money::format($out), 'tone' => 'red'],
+                ['label' => 'Entradas (efectivo)', 'value' => Money::format($in), 'tone' => 'green'],
+                ['label' => 'Salidas (efectivo)', 'value' => Money::format($out), 'tone' => 'red'],
                 ['label' => 'Neto', 'value' => Money::format($in - $out)],
+                ['label' => 'Cobrado por QR', 'value' => Money::format($qr)],
                 ['label' => 'Gastos operativos', 'value' => Money::format($movements->where('type', CashMovementType::Expense)->sum(fn (CashMovement $m) => Money::cents($m->amount))), 'tone' => 'amber'],
             ],
             'columns' => [
                 ['key' => 'direction', 'label' => 'Tipo'],
                 ['key' => 'type', 'label' => 'Movimiento'],
                 ['key' => 'category', 'label' => 'Categoría'],
+                ['key' => 'method', 'label' => 'Forma de pago'],
                 ['key' => 'count', 'label' => 'Cantidad', 'format' => 'number'],
                 ['key' => 'total', 'label' => 'Total', 'format' => 'money'],
             ],

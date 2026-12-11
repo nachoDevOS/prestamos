@@ -2,6 +2,7 @@ import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-tabl
 import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { EMPTY_PAYMENT, PaymentMethodField, paymentProblem } from '@/components/admin/common/payment-method-field';
 import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
@@ -209,7 +210,12 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
 }
 
 function SellDialog({ open, onClose, items, onSold }: { open: boolean; onClose: () => void; items: InventoryRow[]; onSold: () => void }) {
-    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm({ buyer_name: '', discount: '', notes: '' });
+    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm({
+        buyer_name: '',
+        discount: '',
+        notes: '',
+        ...EMPTY_PAYMENT,
+    });
 
     useEffect(() => {
         if (open) {
@@ -234,7 +240,7 @@ function SellDialog({ open, onClose, items, onSold }: { open: boolean; onClose: 
                 <form onSubmit={submit} className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>Venta al contado</DialogTitle>
-                        <DialogDescription>El dinero entra a tu caja.</DialogDescription>
+                        <DialogDescription>Se cobra en tu caja: efectivo, QR o mixto.</DialogDescription>
                     </DialogHeader>
                     <ErrorsAlert keys={['cash_register', 'items', 'discount']} />
                     <div className="divide-y rounded-lg border">
@@ -267,11 +273,12 @@ function SellDialog({ open, onClose, items, onSold }: { open: boolean; onClose: 
                         <span className="text-sm">Total</span>
                         <span className="font-display num text-2xl font-bold">{money(total)}</span>
                     </div>
+                    <PaymentMethodField total={total} value={data} onChange={(payment) => setData((d) => ({ ...d, ...payment }))} errors={errors} />
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Cancelar
                         </Button>
-                        <Button type="submit" variant="success" disabled={processing || items.length === 0}>
+                        <Button type="submit" variant="success" disabled={processing || items.length === 0 || paymentProblem(data, total) !== null}>
                             {processing && <LoaderCircle className="animate-spin" />}
                             Cobrar {money(total)}
                         </Button>

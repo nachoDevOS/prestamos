@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\CashMovementType;
 use App\Enums\CashRegisterStatus;
+use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
@@ -85,7 +86,8 @@ class CashRegisterController extends Controller
         $cashRegister->load(['user:id,name', 'closedBy:id,name']);
 
         $movements = $cashRegister->movements()->with('registeredBy:id,name')->latest('id')->get();
-        $totals = $movements->groupBy(fn (CashMovement $m) => $m->type->value)
+        // Resumen por tipo: solo efectivo (lo que hay en el cajón). Lo cobrado por QR va en qr_total
+        $totals = $movements->filter(fn (CashMovement $m) => $m->method === PaymentMethod::Cash)->groupBy(fn (CashMovement $m) => $m->type->value)
             ->map(fn ($group, $type) => [
                 'type' => $type,
                 'label' => CashMovementType::from($type)->label(),
@@ -99,6 +101,8 @@ class CashRegisterController extends Controller
                 ...$this->row($cashRegister),
                 ...$cashRegister->only(['opening_breakdown', 'closing_breakdown', 'expected_amount', 'counted_amount', 'difference', 'notes', 'closed_at']),
                 'closed_by' => $cashRegister->closedBy?->name,
+                // Cobrado por QR: no está en el cajón, no entra al arqueo
+                'qr_total' => Money::amount($cashRegister->qrCents()),
                 'is_mine' => $cashRegister->user_id === $request->user()->id,
             ],
             'movements' => $movements->map(fn (CashMovement $m) => [
@@ -107,6 +111,8 @@ class CashRegisterController extends Controller
                 'type_label' => $m->type->label(),
                 'direction' => $m->direction,
                 'amount' => $m->amount,
+                'method' => $m->method->value,
+                'method_label' => $m->method->label(),
                 'concept' => $m->concept,
                 'category' => $m->category,
                 'occurred_at' => $m->occurred_at,

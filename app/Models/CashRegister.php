@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CashRegisterStatus;
+use App\Enums\PaymentMethod;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\HasPublicCode;
 use App\Support\Money;
@@ -68,10 +69,21 @@ class CashRegister extends Model
         return $this->status === CashRegisterStatus::Open;
     }
 
-    /** Saldo actual en centavos: entradas − salidas. */
+    /** Efectivo en la caja, en centavos: entradas − salidas en efectivo. Es lo que se cuenta en el arqueo. */
     public function balanceCents(): int
     {
-        $totals = $this->movements()->selectRaw('direction, SUM(amount) as total')->groupBy('direction')->pluck('total', 'direction');
+        return $this->netCents(PaymentMethod::Cash);
+    }
+
+    /** Cobrado por QR en esta caja (no está en el cajón: va al banco). */
+    public function qrCents(): int
+    {
+        return $this->netCents(PaymentMethod::Qr);
+    }
+
+    private function netCents(PaymentMethod $method): int
+    {
+        $totals = $this->movements()->where('method', $method)->selectRaw('direction, SUM(amount) as total')->groupBy('direction')->pluck('total', 'direction');
 
         return Money::cents($totals['in'] ?? 0) - Money::cents($totals['out'] ?? 0);
     }

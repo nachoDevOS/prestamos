@@ -14,6 +14,7 @@ use App\Models\Setting;
 use App\Services\CashRegisterService;
 use App\Services\PawnService;
 use App\Support\Money;
+use App\Support\PaymentSplit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -160,6 +161,7 @@ class PawnController extends Controller
                 ...$p->only(['code', 'number', 'months_paid', 'interest_amount', 'principal_amount', 'amount', 'paid_at', 'notes']),
                 'interest_paid_until' => $p->interest_paid_until->toDateString(),
                 'type_label' => $p->type->label(),
+                'method_label' => $p->paymentSplit()->description(),
             ]),
             'cashRegister' => $this->cash->openFor($request->user())?->only(['code', 'number']),
         ]);
@@ -174,9 +176,10 @@ class PawnController extends Controller
             'months' => ['required', 'integer', 'min:0', 'max:24'],
             'principal_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], [], ['months' => 'meses de interés', 'principal_amount' => 'capital']);
+            ...PaymentSplit::rules(),
+        ], [], ['months' => 'meses de interés', 'principal_amount' => 'capital', ...PaymentSplit::attributes()]);
 
-        $payment = $this->pawns->pay($pawn, (int) $data['months'], Money::cents($data['principal_amount'] ?? 0), $this->cash->requireOpenFor($request->user()), $data['notes'] ?? null);
+        $payment = $this->pawns->pay($pawn, (int) $data['months'], Money::cents($data['principal_amount'] ?? 0), $this->cash->requireOpenFor($request->user()), $data['notes'] ?? null, $data);
 
         return back()->with('success', "{$payment->type->label()} registrado: ".Money::format(Money::cents($payment->amount)).'.')
             ->with('receipt', route('admin.pawns.receipt', [$pawn, $payment]));
@@ -207,6 +210,7 @@ class PawnController extends Controller
                     ['label' => 'Concepto', 'value' => $payment->type->label()],
                     $payment->months_paid ? ['label' => 'Interés', 'value' => "{$payment->months_paid} ".($payment->months_paid === 1 ? 'mes' : 'meses').' · Bs '.$payment->interest_amount] : null,
                     (float) $payment->principal_amount > 0 ? ['label' => 'Capital', 'value' => 'Bs '.$payment->principal_amount] : null,
+                    ['label' => 'Forma de pago', 'value' => $payment->paymentSplit()->description()],
                     ['label' => 'Capital pendiente', 'value' => 'Bs '.$pawn->principal_balance],
                     $pawn->status === PawnStatus::Active ? ['label' => 'Nueva fecha límite', 'value' => $pawn->due_date->format('d/m/Y')] : ['label' => 'Estado', 'value' => $pawn->status->label()],
                 ])),

@@ -35,6 +35,8 @@ interface RegisterDetail extends CashRegisterRow {
     notes: string | null;
     closed_by: string | null;
     is_mine: boolean;
+    /** Cobrado por QR: no está en el cajón ni entra al arqueo */
+    qr_total: string;
 }
 
 interface Movement {
@@ -43,6 +45,8 @@ interface Movement {
     type_label: string;
     direction: 'in' | 'out';
     amount: string;
+    method: 'cash' | 'qr';
+    method_label: string;
     concept: string;
     category: string | null;
     occurred_at: string;
@@ -116,9 +120,14 @@ export default function CashShow({ register, movements, totals, manualTypes, exp
                 <ErrorsAlert keys={['cash_register', 'amount']} />
 
                 <StatGrid>
-                    <StatCard icon={Wallet} label={isOpen ? 'Saldo actual' : 'Saldo esperado'} value={moneyShort(register.balance)} />
-                    <StatCard icon={ArrowDownLeft} label="Entradas" value={moneyShort(totalIn)} tone="green" colorValue />
-                    <StatCard icon={ArrowUpRight} label="Salidas" value={moneyShort(totalOut)} tone="red" colorValue />
+                    <StatCard
+                        icon={Wallet}
+                        label={isOpen ? 'Efectivo en caja' : 'Efectivo esperado'}
+                        value={moneyShort(register.balance)}
+                        hint={toNumber(register.qr_total) !== 0 ? `Cobrado por QR (aparte): ${money(register.qr_total)}` : undefined}
+                    />
+                    <StatCard icon={ArrowDownLeft} label="Entradas en efectivo" value={moneyShort(totalIn)} tone="green" colorValue />
+                    <StatCard icon={ArrowUpRight} label="Salidas en efectivo" value={moneyShort(totalOut)} tone="red" colorValue />
                     {isOpen ? (
                         <StatCard icon={Scale} label="Movimientos" value={movements.length} tone="slate" />
                     ) : (
@@ -177,7 +186,14 @@ export default function CashShow({ register, movements, totals, manualTypes, exp
                                         <ToneBadge tone={movement.direction === 'in' ? 'green' : 'red'}>{movement.type_label}</ToneBadge>
                                     </Td>
                                     <Td>
-                                        <p>{movement.concept}</p>
+                                        <p>
+                                            {movement.concept}
+                                            {movement.method === 'qr' && (
+                                                <ToneBadge tone="blue" className="ml-2 align-middle">
+                                                    QR
+                                                </ToneBadge>
+                                            )}
+                                        </p>
                                         {movement.category && <p className="text-muted-foreground text-xs">{movement.category}</p>}
                                     </Td>
                                     <Td

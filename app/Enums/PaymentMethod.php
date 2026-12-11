@@ -10,7 +10,10 @@ enum PaymentMethod: string
 
     case Cash = 'cash';
     case Qr = 'qr';
+    /** Ya no se ofrece: queda para mostrar cobros antiguos. */
     case Transfer = 'transfer';
+    /** Parte en efectivo y parte por QR (ver App\Support\PaymentSplit). */
+    case Mixed = 'mixed';
     /** Saldo pagado con un préstamo nuevo (renovación). No mueve efectivo. */
     case Renewal = 'renewal';
 
@@ -21,6 +24,7 @@ enum PaymentMethod: string
             self::Qr => 'QR',
             self::Transfer => 'Transferencia',
             self::Renewal => 'Renovación',
+            self::Mixed => 'Mixto',
         };
     }
 
@@ -31,12 +35,31 @@ enum PaymentMethod: string
     }
 
     /**
-     * Métodos que puede elegir quien cobra (la renovación la usa solo el sistema).
+     * Cuotas de préstamos: efectivo o QR (mixto todavía no está en préstamos).
      *
      * @return list<array{id: string, name: string}>
      */
     public static function collectable(): array
     {
-        return array_values(array_filter(self::options(), fn (array $option) => $option['id'] !== self::Renewal->value));
+        return self::optionsFor([self::Cash, self::Qr]);
+    }
+
+    /**
+     * Cobros con el componente global de forma de pago (empeños, ventas): efectivo, QR o mixto.
+     *
+     * @return list<array{id: string, name: string}>
+     */
+    public static function checkout(): array
+    {
+        return self::optionsFor([self::Cash, self::Qr, self::Mixed]);
+    }
+
+    /**
+     * @param  list<self>  $methods
+     * @return list<array{id: string, name: string}>
+     */
+    private static function optionsFor(array $methods): array
+    {
+        return array_map(fn (self $method) => ['id' => $method->value, 'name' => $method->label()], $methods);
     }
 }

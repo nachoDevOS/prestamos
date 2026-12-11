@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Services\CashRegisterService;
 use App\Services\SaleService;
 use App\Support\Money;
+use App\Support\PaymentSplit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,10 +80,11 @@ class InventoryController extends Controller
             'buyer_name' => ['nullable', 'string', 'max:120'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], [], ['items' => 'artículos', 'buyer_name' => 'comprador', 'discount' => 'descuento']);
+            ...PaymentSplit::rules(),
+        ], [], ['items' => 'artículos', 'buyer_name' => 'comprador', 'discount' => 'descuento', ...PaymentSplit::attributes()]);
 
         $sale = $this->sales->sell($data['items'], $data, $this->cash->requireOpenFor($request->user()));
 
-        return back()->with('success', "Venta {$sale->number} registrada por ".Money::format(Money::cents($sale->total)).'.');
+        return back()->with('success', "Venta {$sale->number} registrada por ".Money::format(Money::cents($sale->total)).' · '.$sale->paymentSplit()->description().'.');
     }
 }

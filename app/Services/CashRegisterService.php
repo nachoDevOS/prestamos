@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Enums\CashMovementType;
 use App\Enums\CashRegisterStatus;
+use App\Enums\PaymentMethod;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Sequence;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\PaymentSplit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -63,9 +65,10 @@ class CashRegisterService
     }
 
     /**
-     * Registra un movimiento. Las salidas no pueden dejar la caja en negativo.
+     * Registra un movimiento. Las salidas en efectivo no pueden dejar la caja en negativo.
+     * $method: efectivo (suma al saldo de la caja) o QR (queda registrado aparte, no suma al efectivo).
      */
-    public function record(CashRegister $register, CashMovementType $type, int $cents, string $concept, ?Model $source = null, ?string $category = null): CashMovement
+    public function record(CashRegister $register, CashMovementType $type, int $cents, string $concept, ?Model $source = null, ?string $category = null, PaymentMethod $method = PaymentMethod::Cash): CashMovement
     {
         if ($cents <= 0) {
             throw ValidationException::withMessages(['amount' => 'El monto debe ser mayor a cero.']);
@@ -75,7 +78,7 @@ class CashRegisterService
             throw ValidationException::withMessages(['cash_register' => "La caja {$register->number} está cerrada."]);
         }
 
-        if ($type->direction() === 'out' && $register->balanceCents() < $cents) {
+        if ($type->direction() === 'out' && $method === PaymentMethod::Cash && $register->balanceCents() < $cents) {
             throw ValidationException::withMessages([
                 'amount' => 'Saldo insuficiente en caja: hay '.Money::format($register->balanceCents()).' y se necesitan '.Money::format($cents).'.',
             ]);
@@ -85,12 +88,31 @@ class CashRegisterService
             'type' => $type,
             'direction' => $type->direction(),
             'amount' => Money::amount($cents),
+            'method' => $method,
             'concept' => $concept,
             'category' => $category,
             'source_type' => $source?->getMorphClass(),
             'source_id' => $source?->getKey(),
             'occurred_at' => now(),
         ]);
+    }
+
+    /**
+     * Registra un cobro: la parte en efectivo y la parte por QR como movimientos separados (un pago mixto deja dos).
+     *
+     * @return list<CashMovement>
+     */
+    public function recordPayment(CashRegister $register, CashMovementType $type, PaymentSplit $payment, string $concept, ?Model $source = null): array
+    {
+        $movements = [];
+        if ($payment->cashCents > 0) {
+            $movements[] = $this->record($register, $type, $payment->cashCents, $concept, $source);
+        }
+        if ($payment->qrCents > 0) {
+            $movements[] = $this->record($register, $type, $payment->qrCents, $concept, $source, method: PaymentMethod::Qr);
+        }
+
+        return $movements;
     }
 
     /**

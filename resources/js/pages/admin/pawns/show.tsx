@@ -3,6 +3,7 @@ import { DataTable, Detail, EmptyRow, Td, Th } from '@/components/admin/common/d
 import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { EMPTY_PAYMENT, PaymentMethodField, paymentProblem } from '@/components/admin/common/payment-method-field';
 import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
@@ -70,6 +71,8 @@ interface PawnPaymentRow {
     notes: string | null;
     interest_paid_until: string;
     type_label: string;
+    /** "Efectivo", "QR" o "Mixto (efectivo Bs … + QR Bs …)" */
+    method_label: string;
 }
 
 interface Props {
@@ -272,6 +275,7 @@ export default function PawnShow({ pawn, statement, items, payments, cashRegiste
                                         <Td className="whitespace-nowrap">{formatDateTime(payment.paid_at)}</Td>
                                         <Td>
                                             <p>{payment.type_label}</p>
+                                            <p className="text-muted-foreground text-xs">{payment.method_label}</p>
                                             {payment.months_paid > 0 && (
                                                 <p className="text-muted-foreground text-xs">
                                                     Interés pagado hasta {formatDay(payment.interest_paid_until)}
@@ -322,7 +326,12 @@ function PawnPayDialog({ open, onClose, pawn, statement }: { open: boolean; onCl
     const balance = toNumber(pawn.principal_balance);
     const redemptionMonths = monthly > 0 ? Math.round((toNumber(statement.redemption_amount) - balance) / monthly) : 0;
 
-    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({ months: '0', principal_amount: '0', notes: '' });
+    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
+        months: '0',
+        principal_amount: '0',
+        notes: '',
+        ...EMPTY_PAYMENT,
+    });
 
     useEffect(() => {
         if (open) {
@@ -406,11 +415,13 @@ function PawnPayDialog({ open, onClose, pawn, statement }: { open: boolean; onCl
                         <span className="font-display num text-2xl font-bold">{money(total)}</span>
                     </div>
 
+                    <PaymentMethodField total={total} value={data} onChange={(payment) => setData((d) => ({ ...d, ...payment }))} errors={errors} />
+
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose} disabled={processing}>
                             Cancelar
                         </Button>
-                        <Button type="submit" variant="success" size="lg" disabled={processing || total <= 0}>
+                        <Button type="submit" variant="success" size="lg" disabled={processing || total <= 0 || paymentProblem(data, total) !== null}>
                             {processing && <LoaderCircle className="animate-spin" />}
                             Cobrar {money(total)}
                         </Button>
