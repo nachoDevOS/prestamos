@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('short_code')->nullable()->after('code');
         });
 
-        Customer::withTrashed()->lazyById()->each(
+        Customer::withTrashed()->without('publicCode')->lazyById()->each(
             fn (Customer $customer) => DB::table('customers')->where('id', $customer->id)->update(['short_code' => $customer->makeShortCode()])
         );
 

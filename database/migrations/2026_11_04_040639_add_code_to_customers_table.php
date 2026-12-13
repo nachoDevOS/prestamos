@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Customer;
+use App\Models\Code;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +23,7 @@ return new class extends Migration
         });
 
         DB::table('customers')->orderBy('id')->pluck('id')->each(
-            fn (int $id) => DB::table('customers')->where('id', $id)->update(['code' => Customer::generatePublicCode()])
+            fn (int $id) => DB::table('customers')->where('id', $id)->update(['code' => Code::generate()])
         );
 
         Schema::table('customers', function (Blueprint $table) {

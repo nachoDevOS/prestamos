@@ -201,3 +201,15 @@ Before relying on a package's API, confirm its installed version:
 - IMPORTANT: Activate `inertia-react-development` when working with Inertia React client-side patterns.
 
 </laravel-boost-guidelines>
+
+## Documentación continua
+
+- Al comenzar una tarea, consultá [la bitácora](docs/bitacora.md) y los pendientes del módulo.
+- Por pedido del usuario, documentá en español los cambios funcionales y técnicos en la misma entrega. Agregá la fecha local, el módulo, el comportamiento, los archivos relevantes, las verificaciones realizadas y los límites conocidos. Agrupá cambios relacionados y conservá el historial.
+- Actualizá la guía correspondiente cuando cambie un patrón reutilizable. Registrá las decisiones abiertas en `docs/pendientes/` y enlazalas desde la bitácora. Marcá las resueltas cuando se verifiquen.
+- Usá ejemplos ficticios. Omití credenciales, datos personales y valores de configuración privados.
+
+## Intereses de empeños
+
+- Seguí la [regla de cortes mensuales](GUIA.md#11-interés-mensual-de-empeños). Calculá cada corte con `PawnInterestSchedule` desde el desembolso original. Ajustá solo el mes al que le faltan días.
+- Conservá un período por empeño y número de mes. Solo el cobro vincula el recibo y mueve caja. Verificá los días 29, 30 y 31, febrero bisiesto y la equivalencia entre pagos juntos y separados.

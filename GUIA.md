@@ -3,6 +3,8 @@
 Esta guía explica **cómo está armado el panel**, **dónde está cada cosa** y **cómo agregar una pantalla nueva**.
 Léela en orden la primera vez.
 
+Consultá la [bitácora del sistema](docs/bitacora.md) para ver los cambios por módulo, las pruebas y los pendientes.
+
 ---
 
 ## 1. Las 4 piezas del proyecto
@@ -523,3 +525,50 @@ npm run format             # ordena el formato del código (Prettier)
 ```
 
 > ⚠️ Antes de subir a producción cambia la contraseña de `admin@admin.com`.
+
+## 11. Interés mensual de empeños
+
+**El día del desembolso fija todos los cortes.** Si ese día falta, se usa el último día de ese mes. En el siguiente mes se recupera el día original.
+
+| Desembolso en 2027 | Corte 1 | Corte 2 | Corte 3 | Corte 4 |
+|---|---|---|---|---|
+| 29 ene | 28 feb | 29 mar | 29 abr | 29 may |
+| 30 ene | 28 feb | 30 mar | 30 abr | 30 may |
+| 31 ene | 28 feb | 31 mar | 30 abr | 31 may |
+
+En 2028, año bisiesto, los tres primeros cortes de febrero caen el 29. Pagar dos meses juntos o por separado da la misma cobertura.
+
+### Ejemplo de Bs 1.000 al 10 % mensual
+
+El cliente entrega la prenda el 31 de enero de 2027. Cada período incluye el día del corte. El día siguiente comienza otro mes y se cobra entero. Si el empeño sigue activo y no hay pagos, se acumula lo siguiente.
+
+| Fecha | Interés pendiente | Rescate total |
+|---|---:|---:|
+| 31 ene | Bs 0 | Bs 1.100 por el mínimo de un mes |
+| 1 al 28 feb | Bs 100 | Bs 1.100 |
+| 1 al 31 mar | Bs 200 | Bs 1.200 |
+| 1 al 30 abr | Bs 300 | Bs 1.300 |
+
+Si el 28 de febrero paga Bs 100 de interés y Bs 300 de capital, quedan Bs 700. El 1 de marzo se generan Bs 70 de interés hasta el 31 de marzo. Cada mes se redondea a centavos.
+
+### Cobros y vencimiento
+
+- Se cubren primero los períodos más antiguos. Para abonar capital hay que cubrir todos los intereses pendientes. El rescate exige al menos un mes de interés en total, incluso el día del desembolso.
+- El formulario propone cero meses cuando el cliente está al día. Se pueden adelantar meses de forma explícita. Los períodos ya pagados conservan su importe aunque después se reduzca el capital.
+- El vencimiento inicial depende del plazo. Al cobrar se conserva la fecha más lejana entre el vencimiento vigente y el corte siguiente a la cobertura pagada.
+- La gracia permite esperar para adjudicar y el interés sigue corriendo. Si vence el 28 de febrero y hay 15 días de gracia, se puede adjudicar manualmente desde el 16 de marzo. El rescate o la adjudicación detienen la generación.
+
+### Registro y actualización
+
+[PawnInterestSchedule](app/Services/PawnInterestSchedule.php) guarda en `pawn_interests` una fila por contrato y número de período, con fechas, saldo, tasa e importe. [PawnService](app/Services/PawnService.php) vincula los meses cobrados con su recibo mediante `pawn_payment_id`. Generar un período pendiente no mueve caja.
+
+En cada despliegue que incorpore esta tabla, ejecutá una vez estos comandos.
+
+```bash
+php artisan migrate --no-interaction
+php artisan pawns:interests --history --no-interaction
+```
+
+La importación incluye contratos cerrados y conserva los recibos originales. En contratos activos recupera el día original para la cobertura y la renovación. Se puede repetir sin duplicar períodos.
+
+Para actualizar los contratos activos a las 00:01, ejecutá `php artisan schedule:run --no-interaction` cada minuto desde la raíz del proyecto con cron. Se usa la zona horaria de Laravel (`APP_TIMEZONE`). Con UTC el día cambia a las 20:00 en Bolivia. También se completan los períodos al registrar, abrir la ficha, cobrar o adjudicar.

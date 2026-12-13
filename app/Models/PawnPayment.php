@@ -9,6 +9,7 @@ use App\Models\Concerns\HasPaymentSplit;
 use App\Models\Concerns\HasPublicCode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Pago de un empeño: interés, amortización o rescate. */
 class PawnPayment extends Model
@@ -41,6 +42,11 @@ class PawnPayment extends Model
             'interest_paid_until' => 'date:Y-m-d',
             'paid_at' => 'datetime',
         ];
+    }
+
+    public function interests(): HasMany
+    {
+        return $this->hasMany(PawnInterest::class)->orderBy('period_number');
     }
 
     public function pawn(): BelongsTo

@@ -200,6 +200,7 @@ export interface PawnStatement {
     months_due: number;
     monthly_interest: string;
     interest_due: string;
+    redemption_months: number;
     redemption_amount: string;
     is_expired: boolean;
     days_overdue: number;

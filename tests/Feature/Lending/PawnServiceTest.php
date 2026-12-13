@@ -18,7 +18,11 @@ use App\Services\PawnService;
 use App\Services\SaleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -38,6 +42,159 @@ class PawnServiceTest extends TestCase
         $cashier = User::factory()->withRole('Cajero')->create();
         $this->actingAs($cashier);
         $this->register = app(CashRegisterService::class)->open($cashier, 1000000);
+    }
+
+    /** @return array{customer: string, principal: string, term_months: int, disbursed_at: string, storage_location: string, notes: string, items: list<array<string, mixed>>} */
+    private function registration(Customer $customer): array
+    {
+        return [
+            'customer' => $customer->code,
+            'principal' => '812.00',
+            'term_months' => 2,
+            'disbursed_at' => '2026-11-30',
+            'storage_location' => 'Bóveda 3',
+            'notes' => 'Bolsa sellada',
+            'items' => [
+                [
+                    'pawn_category_id' => PawnCategory::factory()->create()->id,
+                    'description' => 'Celular',
+                    'features' => ['Marca' => 'Samsung', 'Serie' => ''],
+                    'appraised_value' => '500.00',
+                    'loan_amount' => '300.00',
+                ],
+                [
+                    'pawn_category_id' => PawnCategory::factory()->jewelry()->create()->id,
+                    'description' => 'Anillos',
+                    'quantity' => 2,
+                    'weight_grams' => '2.00',
+                    'karat' => 18,
+                    'appraised_value' => '640.00',
+                    'loan_amount' => '512.00',
+                ],
+            ],
+        ];
+    }
+
+    public function test_registration_persists_the_contract_items_photo_and_one_cash_outflow(): void
+    {
+        $disk = Storage::fake(config('filesystems.default'));
+        $customer = Customer::factory()->create();
+        $data = $this->registration($customer);
+        $data['items'][0]['photo'] = UploadedFile::fake()->image('foto.jpg', 320, 320);
+
+        $response = $this->post(route('admin.pawns.store'), $data)->assertSessionHasNoErrors();
+
+        $pawn = Pawn::sole();
+        $response->assertRedirect(route('admin.pawns.show', $pawn));
+        $this->assertSame($customer->id, $pawn->customer_id);
+        $this->assertSame($this->register->user_id, $pawn->registerUser_id);
+        $this->assertSame('Cajero', $pawn->registerRole);
+        $this->assertSame('Bóveda 3', $pawn->storage_location);
+        $this->assertSame('Bolsa sellada', $pawn->notes);
+        $this->assertSame('1140.00', $pawn->appraised_total);
+        $this->assertSame('812.00', $pawn->principal_balance);
+        $this->assertSame('2027-01-30', $pawn->due_date->toDateString());
+        $this->assertSame('2026-11-30', $pawn->interest_paid_until->toDateString());
+        $this->assertSame(30, $pawn->grace_days);
+        $this->assertCount(2, $pawn->items);
+        [$phone, $rings] = $pawn->items->sortBy('id')->values();
+        $this->assertSame(['Marca' => 'Samsung'], $phone->features);
+        $disk->assertExists($phone->photo);
+        $this->assertSame(2, $rings->quantity);
+        $this->assertSame('2.00', $rings->weight_grams);
+        $this->assertSame(18, $rings->karat);
+        $this->assertSame('512.00', $rings->loan_amount);
+        $this->assertSame(PawnItemStatus::InCustody, $rings->status);
+        $movement = $this->register->movements()->where('type', 'pawn_disbursement')->sole();
+        $this->assertTrue($pawn->is($movement->source));
+        $this->assertSame('out', $movement->direction);
+        $this->assertSame('812.00', $movement->amount);
+        $this->assertSame('2026-12-08', $movement->occurred_at->toDateString());
+        $this->assertSame(918800, $this->register->balanceCents());
+        $this->get(route('admin.pawns.index'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('pawns.data.0.code', $pawn->code)->where('stats.capital', '812.00'));
+        $this->get(route('admin.pawns.show', $pawn))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('statement.monthly_interest', '70.96')->has('items', 2));
+    }
+
+    public function test_a_failed_photo_write_rolls_back_the_disbursement(): void
+    {
+        $data = $this->registration(Customer::factory()->create());
+        $data['items'][1]['photo'] = UploadedFile::fake()->image('foto.jpg', 320, 320);
+        Storage::shouldReceive('disk->makeDirectory')->andReturnTrue();
+        Storage::shouldReceive('disk->put')->andReturnFalse();
+
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasErrors('items.1.photo');
+        $this->assertDatabaseCount('pawns', 0);
+        $this->assertDatabaseCount('pawn_items', 0);
+        $this->assertSame(1000000, $this->register->balanceCents());
+    }
+
+    public function test_a_register_closed_after_loading_cannot_disburse(): void
+    {
+        app(CashRegisterService::class)->close($this->register->fresh(), 1000000, [], null, $this->register->user);
+        $this->expectException(ValidationException::class);
+        $this->pawn();
+    }
+
+    public function test_the_list_includes_pawns_due_in_exactly_seven_days(): void
+    {
+        $pawn = $this->pawn();
+        $this->travelTo(CarbonImmutable::parse('2027-01-01'));
+        $this->get(route('admin.pawns.index', ['status' => 'due_soon']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('pawns.data.0.code', $pawn->code)->where('stats.due_soon', 1));
+    }
+
+    public function test_an_inactive_customer_cannot_register_a_pawn(): void
+    {
+        $data = $this->registration(Customer::factory()->inactive()->create());
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasErrors('customer');
+        $this->assertDatabaseCount('pawns', 0);
+    }
+
+    public function test_the_confirmed_total_must_match_the_items(): void
+    {
+        $data = $this->registration(Customer::factory()->create());
+        $data['principal'] = '811.99';
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasErrors('principal');
+        $this->assertDatabaseCount('pawns', 0);
+        $this->assertSame(1000000, $this->register->balanceCents());
+    }
+
+    public function test_insufficient_cash_rolls_back_the_contract_and_items(): void
+    {
+        $data = $this->registration(Customer::factory()->create());
+        $disk = Storage::fake(config('filesystems.default'));
+        $data['items'][0]['photo'] = UploadedFile::fake()->image('foto.jpg', 320, 320);
+        $data['items'][0]['appraised_value'] = '12000';
+        $data['items'][0]['loan_amount'] = '10000';
+        $data['principal'] = '10512';
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasErrors('amount');
+        $this->assertDatabaseCount('pawns', 0);
+        $this->assertDatabaseCount('pawn_items', 0);
+        $this->assertSame([], $disk->allFiles());
+        $this->assertSame(1000000, $this->register->balanceCents());
+    }
+
+    public function test_the_grace_period_filter_excludes_forfeitable_pawns(): void
+    {
+        $pawn = $this->pawn();
+        $this->travelTo(CarbonImmutable::parse('2027-01-23 10:00'));
+        $url = route('admin.pawns.index', ['status' => 'due']);
+        $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('pawns.data.0.code', $pawn->code));
+        $this->travel(1)->day();
+        $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->has('pawns.data', 0));
+    }
+
+    public function test_a_stale_contract_cannot_be_forfeited_twice(): void
+    {
+        $pawn = $this->pawn();
+        $this->travelTo(CarbonImmutable::parse('2027-01-24'));
+        $service = app(PawnService::class);
+        $service->forfeit($pawn->fresh());
+        $this->expectException(ValidationException::class);
+        $service->forfeit($pawn);
     }
 
     /** Celular avaluado en 2000 (se presta hasta el 60 %) → préstamo de 1000 al 10 % mensual, a 1 mes. */
@@ -68,6 +225,95 @@ class PawnServiceTest extends TestCase
         $this->assertSame(PawnStatus::Active, $pawn->status);
         $this->assertSame('2027-01-08', $pawn->due_date->toDateString());
         $this->assertSame(['Marca' => 'Samsung', 'Modelo' => 'A54'], $pawn->items()->first()->features);
+        $this->assertSame(900000, $this->register->balanceCents());
+    }
+
+    #[TestWith(['2027-01-29', '2027-02-28', '2027-03-29', '2027-04-29'])]
+    #[TestWith(['2027-01-30', '2027-02-28', '2027-03-30', '2027-04-30'])]
+    #[TestWith(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30'])]
+    #[TestWith(['2028-01-31', '2028-02-29', '2028-03-31', '2028-04-30'])]
+    public function test_separate_and_advance_payments_recover_the_original_day(string $start, string $february, string $march, string $april): void
+    {
+        $this->travelTo(CarbonImmutable::parse($start));
+        $service = app(PawnService::class);
+        $separate = $this->pawn();
+        $advance = $this->pawn();
+        $this->assertCount(0, $advance->interests);
+        $receipt = $service->pay($advance, 2, 0, $this->register);
+        $this->assertSame('200.00', $receipt->interest_amount);
+        $this->assertSame([$february, $march], $receipt->interests->map(fn ($row) => $row->end_date->toDateString())->all());
+
+        $this->travelTo(CarbonImmutable::parse($february.' 18:30'));
+        $service->pay($separate, 1, 0, $this->register);
+        $this->assertSame($march, $separate->fresh()->due_date->toDateString());
+        $this->travelTo(CarbonImmutable::parse($march.' 18:30'));
+        $this->assertSame(1, $service->monthsDue($separate->fresh(), now()->toImmutable()));
+        $service->pay($separate, 1, 0, $this->register);
+        foreach ([$separate->fresh(), $advance->fresh()] as $pawn) {
+            $this->assertSame($march, $pawn->interest_paid_until->toDateString());
+            $this->assertSame($april, $pawn->due_date->toDateString());
+            $this->assertSame(0, $service->statement($pawn)['months_due']);
+            $this->assertSame(1, $service->monthsDue($pawn, CarbonImmutable::parse($march)->addDay()));
+        }
+    }
+
+    public function test_daily_generation_is_idempotent_and_preserves_amounts_after_amortization(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-31'));
+        $pawn = $this->pawn();
+        $service = app(PawnService::class);
+        $this->travelTo(CarbonImmutable::parse('2027-03-01'));
+        $this->artisan('pawns:interests')->assertSuccessful();
+        $this->artisan('pawns:interests')->assertSuccessful();
+        $this->assertSame('200.00', $service->statement($pawn)['interest_due']);
+        $this->assertSame('2027-03-16', $service->statement($pawn)['forfeitable_on']);
+        $this->assertCount(2, $pawn->interests);
+        $this->assertSame('2027-03-01', $pawn->interests->last()->start_date->toDateString());
+        $first = $service->pay($pawn, 1, 0, $this->register);
+        $this->assertSame(1, $first->interests()->sole()->period_number);
+        $this->assertSame('100.00', $service->statement($pawn->fresh())['interest_due']);
+        $service->pay($pawn, 1, 30000, $this->register);
+
+        $this->travelTo(CarbonImmutable::parse('2027-04-01'));
+        $this->get(route('admin.pawns.show', $pawn))->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('interests', 3)->where('interests.0.interest_amount', '70.00')
+            ->where('interests.0.receipt', null)->where('interests.2.receipt', $first->number));
+        $this->assertSame(['100.00', '100.00', '70.00'], $pawn->interests()->pluck('interest_amount')->all());
+        $this->assertSame(950000, $this->register->balanceCents());
+    }
+
+    public function test_interest_generation_stops_at_redemption_and_forfeiture(): void
+    {
+        $service = app(PawnService::class);
+        $redeemed = $this->pawn();
+        $forfeited = $this->pawn();
+        $service->pay($redeemed, 1, 100000, $this->register);
+        $this->travelTo(CarbonImmutable::parse('2027-01-24'));
+        $service->forfeit($forfeited);
+        $this->travelTo(CarbonImmutable::parse('2027-08-01'));
+        $this->artisan('pawns:interests --history')->assertSuccessful();
+        $this->assertSame(1, $redeemed->interests()->count());
+        $this->assertSame(2, $forfeited->interests()->count());
+    }
+
+    public function test_legacy_receipts_restore_coverage_without_reposting_money(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-31'));
+        $pawn = $this->pawn();
+        $this->travelTo(CarbonImmutable::parse('2027-03-29'));
+        $pawn->update(['interest_paid_until' => '2027-03-28', 'due_date' => '2027-04-28', 'principal_balance' => '700']);
+        $payment = $pawn->payments()->create([
+            'number' => 'PE-000001', 'cash_register_id' => $this->register->id,
+            'type' => PawnPaymentType::Amortization, 'months_paid' => 2,
+            'interest_amount' => '200', 'principal_amount' => '300', 'amount' => '500',
+            'interest_paid_until' => '2027-03-28', 'paid_at' => now(),
+        ]);
+
+        $this->artisan('pawns:interests --history')->assertSuccessful();
+        $this->assertSame('2027-03-31', $pawn->fresh()->interest_paid_until->toDateString());
+        $this->assertSame('2027-04-30', $pawn->fresh()->due_date->toDateString());
+        $this->assertSame(['1000.00', '1000.00'], $payment->interests()->pluck('principal_balance')->all());
+        $this->assertSame('2027-03-28', $payment->fresh()->interest_paid_until->toDateString());
         $this->assertSame(900000, $this->register->balanceCents());
     }
 

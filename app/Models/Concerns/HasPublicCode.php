@@ -2,51 +2,84 @@
 
 namespace App\Models\Concerns;
 
-/**
- * Código público del registro: 16 caracteres aleatorios que reemplazan al id en las URL.
- *   /admin/customers/5 → /admin/customers/7K3M9QXA2HTVP4NR
- * Así nadie ve cuántos registros hay ni puede recorrerlos probando /6, /7…
- *
- * Es aleatorio, no un hash: no se puede recalcular a partir del id ni de los datos del registro.
- * Sirve para IDENTIFICAR, no para autorizar: cada ruta debe seguir pidiendo su permiso.
- *
- * El modelo necesita la columna char('code', 16) única. El id deja de enviarse a React.
- */
+use App\Models\Code;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
+
+/** Identificador público de 16 caracteres. La autorización sigue a cargo de cada ruta. */
 trait HasPublicCode
 {
-    /** Números y mayúsculas sin I, L, O ni U, que se confunden al leerlos. */
-    private const PUBLIC_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-    private const PUBLIC_CODE_LENGTH = 16;
+    public function initializeHasPublicCode(): void
+    {
+        $this->with[] = 'publicCode';
+        $this->mergeHidden([$this->getKeyName(), 'publicCode']);
+        $this->mergeAppends(['code']);
+    }
 
     public static function bootHasPublicCode(): void
     {
-        static::creating(function (self $model) {
-            $model->code ??= static::generatePublicCode();
+        static::deleted(function (self $model): void {
+            $model->publicCode?->delete();
+        });
+
+        static::restored(function (self $model): void {
+            $model->publicCode?->restore();
         });
     }
 
-    public function initializeHasPublicCode(): void
+    /** El registro y su código se guardan en la misma transacción, incluso con saveQuietly(). */
+    protected function performInsert(Builder $query): bool
     {
-        $this->mergeHidden([$this->getKeyName()]);
+        return $this->getConnection()->transaction(function () use ($query): bool {
+            if (! parent::performInsert($query)) {
+                return false;
+            }
+
+            $this->setRelation('publicCode', $this->publicCode()->create(['code' => Code::generate()]));
+
+            return true;
+        });
     }
 
-    /** Las rutas buscan por código: route('admin.customers.update', $customer) lleva el código, no el id. */
+    public function publicCode(): MorphOne
+    {
+        return $this->morphOne(Code::class, 'codeable')->withTrashed();
+    }
+
+    protected function code(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->publicCode?->code);
+    }
+
     public function getRouteKeyName(): string
     {
         return 'code';
     }
 
-    /** Código nuevo que no usa ningún registro, ni siquiera uno eliminado. */
-    public static function generatePublicCode(): string
+    public function resolveRouteBindingQuery(mixed $query, mixed $value, mixed $field = null): mixed
     {
-        do {
-            $code = '';
-            for ($position = 0; $position < self::PUBLIC_CODE_LENGTH; $position++) {
-                $code .= self::PUBLIC_CODE_ALPHABET[random_int(0, strlen(self::PUBLIC_CODE_ALPHABET) - 1)];
-            }
-        } while (static::withTrashed()->where('code', $code)->exists());
+        return ($field ?? $this->getRouteKeyName()) === 'code'
+            ? $query->wherePublicCode($value)
+            : parent::resolveRouteBindingQuery($query, $value, $field);
+    }
 
-        return $code;
+    /** @param string|list<string> $codes */
+    public function scopeWherePublicCode(Builder $query, string|array $codes): void
+    {
+        $query->whereIn($this->getQualifiedKeyName(), Code::query()
+            ->select('codeable_id')->where('codeable_type', $this->getMorphClass())->whereIn('code', (array) $codes));
+    }
+
+    public static function publicCodeRule(?Builder $owners = null): Exists
+    {
+        $model = new static;
+
+        return Rule::exists(Code::class, 'code')->withoutTrashed()
+            ->where('codeable_type', $model->getMorphClass())
+            ->where(fn (QueryBuilder $query) => $query->whereIn('codeable_id', ($owners ?? static::query())->select($model->getKeyName())));
     }
 }

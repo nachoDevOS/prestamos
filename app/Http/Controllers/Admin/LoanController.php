@@ -127,11 +127,11 @@ class LoanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'customer' => ['required', Rule::exists('customers', 'code')->whereNull('deleted_at')],
-            'guarantor' => ['nullable', 'different:customer', Rule::exists('customers', 'code')->whereNull('deleted_at')],
+            'customer' => ['required', 'string', Customer::publicCodeRule()],
+            'guarantor' => ['nullable', 'string', 'different:customer', Customer::publicCodeRule()],
             'loan_product_id' => ['required', Rule::exists('loan_products', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'collection_route_id' => ['nullable', Rule::exists('collection_routes', 'id')->whereNull('deleted_at')],
-            'previous_loan' => ['nullable', Rule::exists('loans', 'code')],
+            'previous_loan' => ['nullable', 'string', Loan::publicCodeRule()],
             'principal' => ['required', 'numeric', 'min:1', 'max:10000000'],
             'installments' => ['required', 'integer', 'min:1', 'max:365'],
             'interest_rate' => ['required', 'numeric', 'min:0', 'max:500'],
@@ -145,12 +145,12 @@ class LoanController extends Controller
         ]);
 
         $loan = $this->loans->request(
-            Customer::where('code', $data['customer'])->firstOrFail(),
+            Customer::wherePublicCode($data['customer'])->firstOrFail(),
             LoanProduct::findOrFail($data['loan_product_id']),
             [
                 ...$data,
-                'guarantor_id' => ($data['guarantor'] ?? null) ? Customer::where('code', $data['guarantor'])->value('id') : null,
-                'previous_loan_id' => ($data['previous_loan'] ?? null) ? Loan::where('code', $data['previous_loan'])->value('id') : null,
+                'guarantor_id' => ($data['guarantor'] ?? null) ? Customer::wherePublicCode($data['guarantor'])->value('id') : null,
+                'previous_loan_id' => ($data['previous_loan'] ?? null) ? Loan::wherePublicCode($data['previous_loan'])->value('id') : null,
             ],
         );
 
@@ -164,7 +164,7 @@ class LoanController extends Controller
     {
         $this->loans->refreshLateFees($loan, CarbonImmutable::today());
         $loan->load([
-            'customer.addresses', 'guarantor', 'product:id,name', 'route.collector:id,name', 'previousLoan:id,code,number',
+            'customer.addresses', 'guarantor', 'product:id,name', 'route.collector:id,name', 'previousLoan:id,number',
             'installments', 'payments.collector:id,name', 'visits.collector:id,name', 'registeredBy:id,name',
             'approvedBy:id,name', 'disbursedBy:id,name',
         ]);

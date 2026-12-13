@@ -8,10 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Pawn;
 use App\Models\PawnCategory;
+use App\Models\PawnInterest;
 use App\Models\PawnItem;
 use App\Models\PawnPayment;
 use App\Models\Setting;
 use App\Services\CashRegisterService;
+use App\Services\PawnInterestSchedule;
 use App\Services\PawnService;
 use App\Support\Money;
 use App\Support\PaymentSplit;
@@ -41,8 +43,8 @@ class PawnController extends Controller
             ->search($filters['search'] ?? null)
             ->when($filters['status'] ?? null, fn (Builder $q, string $status) => match ($status) {
                 'expired' => $q->expired(),
-                'due' => $q->where('status', PawnStatus::Active)->whereDate('due_date', '<', $today),
-                'due_soon' => $q->where('status', PawnStatus::Active)->whereBetween('due_date', [$today, today()->addDays(7)->toDateString()]),
+                'due' => $q->where('status', PawnStatus::Active)->whereDate('due_date', '<', $today)->whereNotIn('id', Pawn::expired()->select('id')),
+                'due_soon' => $q->where('status', PawnStatus::Active)->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', today()->addDays(7)),
                 default => $q->where('status', $status),
             })
             ->when($filters['category'] ?? null, fn (Builder $q, string $category) => $q->whereHas('items', fn (Builder $i) => $i->where('pawn_category_id', $category)))
@@ -59,7 +61,7 @@ class PawnController extends Controller
             'stats' => [
                 'active' => (clone $active)->count(),
                 'capital' => Money::amount(Money::cents((clone $active)->sum('principal_balance'))),
-                'due_soon' => (clone $active)->whereBetween('due_date', [$today, today()->addDays(7)->toDateString()])->count(),
+                'due_soon' => (clone $active)->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', today()->addDays(7))->count(),
                 'expired' => Pawn::expired()->count(),
             ],
             'statuses' => [
@@ -91,13 +93,13 @@ class PawnController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'customer' => ['required', Rule::exists('customers', 'code')->whereNull('deleted_at')],
+            'customer' => ['required', 'string', Customer::publicCodeRule(Customer::where('is_active', true))],
             'principal' => ['required', 'numeric', 'min:1'],
             'term_months' => ['required', 'integer', 'min:1', 'max:24'],
             'disbursed_at' => ['required', 'date', 'before_or_equal:today'],
             'storage_location' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'items' => ['required', 'array', 'min:1', 'max:30'],
+            'items' => ['required', 'array', 'list', 'min:1', 'max:30'],
             'items.*.pawn_category_id' => ['required', Rule::exists('pawn_categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
@@ -130,17 +132,18 @@ class PawnController extends Controller
         $register = $this->cash->requireOpenFor($request->user());
         $items = collect($data['items'])->map(fn (array $item, int $index) => [
             ...$item,
-            'photo' => $this->storeImage($request, "items.{$index}.photo", 'pawns'),
+            'photo' => fn (): ?string => $this->storeImage($request, "items.{$index}.photo", 'pawns'),
         ])->all();
 
-        $pawn = $this->pawns->create(Customer::where('code', $data['customer'])->firstOrFail(), $items, $data, $register);
+        $pawn = $this->pawns->create(Customer::wherePublicCode($data['customer'])->firstOrFail(), $items, $data, $register);
 
         return to_route('admin.pawns.show', $pawn)->with('success', "Empeño {$pawn->number} registrado. Entrega ".Money::format(Money::cents($pawn->principal)).' al cliente.');
     }
 
-    public function show(Request $request, Pawn $pawn): Response
+    public function show(Request $request, Pawn $pawn, PawnInterestSchedule $schedule): Response
     {
-        $pawn->load(['customer', 'items.category:id,name,kind', 'payments', 'registeredBy:id,name']);
+        $pawn = $schedule->refresh($pawn);
+        $pawn->load(['interests.payment:id,number,paid_at', 'customer', 'items.category:id,name,kind', 'payments', 'registeredBy:id,name']);
 
         return Inertia::render('admin/pawns/show', [
             'pawn' => [
@@ -152,6 +155,13 @@ class PawnController extends Controller
                 'customer' => $pawn->customer->only(['code', 'full_name', 'document', 'full_phone', 'photo', 'photo_thumb']),
             ],
             'statement' => $this->pawns->statement($pawn),
+            'interests' => $pawn->interests->reverse()->values()->map(fn (PawnInterest $period) => [
+                ...$period->only(['period_number', 'principal_balance', 'interest_rate', 'interest_amount']),
+                'start_date' => $period->start_date->toDateString(),
+                'end_date' => $period->end_date->toDateString(),
+                'receipt' => $period->payment?->number,
+                'paid_at' => $period->payment?->paid_at,
+            ]),
             'items' => $pawn->items->map(fn (PawnItem $item) => [
                 ...$item->only(['id', 'description', 'quantity', 'weight_grams', 'karat', 'silver_purity', 'features', 'appraised_value', 'loan_amount', 'monthly_interest_rate', 'photo']),
                 'category' => $item->category?->name,

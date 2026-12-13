@@ -27,7 +27,7 @@ class SaleService
     public function sell(array $itemCodes, array $data, CashRegister $register): Sale
     {
         return DB::transaction(function () use ($itemCodes, $data, $register) {
-            $items = InventoryItem::whereIn('code', $itemCodes)->lockForUpdate()->get();
+            $items = InventoryItem::wherePublicCode($itemCodes)->lockForUpdate()->get();
             if ($items->count() !== count(array_unique($itemCodes)) || $items->contains(fn (InventoryItem $item) => $item->status !== InventoryStatus::Available)) {
                 throw ValidationException::withMessages(['items' => 'Algún artículo ya no está disponible.']);
             }

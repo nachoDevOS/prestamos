@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // Mora de las cuotas vencidas, cada madrugada. En el servidor: un cron con "php artisan schedule:run" cada minuto
 Schedule::command('loans:late-fees')->dailyAt('00:10');
+Schedule::command('pawns:interests')->dailyAt('00:01')->withoutOverlapping();

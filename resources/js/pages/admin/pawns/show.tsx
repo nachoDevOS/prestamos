@@ -60,6 +60,17 @@ interface PawnItemRow {
     status_label: string;
 }
 
+interface InterestPeriod {
+    period_number: number;
+    start_date: string;
+    end_date: string;
+    principal_balance: string;
+    interest_rate: string;
+    interest_amount: string;
+    receipt: string | null;
+    paid_at: string | null;
+}
+
 interface PawnPaymentRow {
     code: string;
     number: string;
@@ -80,10 +91,11 @@ interface Props {
     statement: PawnStatement;
     items: PawnItemRow[];
     payments: PawnPaymentRow[];
+    interests: InterestPeriod[];
     cashRegister: OpenCashRegister;
 }
 
-export default function PawnShow({ pawn, statement, items, payments, cashRegister }: Props) {
+export default function PawnShow({ pawn, statement, items, payments, interests, cashRegister }: Props) {
     const can = useCan();
     const imageUrl = useStorageUrl();
     const [paying, setPaying] = useState(false);
@@ -255,6 +267,49 @@ export default function PawnShow({ pawn, statement, items, payments, cashRegiste
                         </Panel>
 
                         <Panel className="overflow-hidden">
+                            <PanelHeader title="Intereses por mes" />
+                            <div className="max-h-80 overflow-auto">
+                                <DataTable
+                                    head={
+                                        <>
+                                            <Th>Mes</Th>
+                                            <Th>Período de cobro</Th>
+                                            <Th align="right">Capital</Th>
+                                            <Th align="right">Tasa</Th>
+                                            <Th align="right">Interés</Th>
+                                            <Th>Estado</Th>
+                                            <Th>Recibo</Th>
+                                        </>
+                                    }
+                                >
+                                    {interests.map((period) => (
+                                        <tr key={period.period_number}>
+                                            <Td>{period.period_number}</Td>
+                                            <Td className="whitespace-nowrap">
+                                                {formatDay(period.start_date)} – {formatDay(period.end_date)}
+                                            </Td>
+                                            <Td align="right">{money(period.principal_balance)}</Td>
+                                            <Td align="right">{toNumber(period.interest_rate)}%</Td>
+                                            <Td align="right" className="font-semibold">
+                                                {money(period.interest_amount)}
+                                            </Td>
+                                            <Td>
+                                                <ToneBadge tone={period.receipt ? 'green' : isActive ? 'amber' : 'slate'}>
+                                                    {period.receipt ? 'Pagado' : isActive ? 'Pendiente' : 'Sin cobro'}
+                                                </ToneBadge>
+                                            </Td>
+                                            <Td>
+                                                <span className="font-mono">{period.receipt ?? '—'}</span>
+                                                {period.paid_at && <p className="text-muted-foreground text-xs">{formatDateTime(period.paid_at)}</p>}
+                                            </Td>
+                                        </tr>
+                                    ))}
+                                    {!interests.length && <EmptyRow colSpan={7} text="Todavía no hay períodos de interés registrados." />}
+                                </DataTable>
+                            </div>
+                        </Panel>
+
+                        <Panel className="overflow-hidden">
                             <PanelHeader title="Pagos" />
                             <DataTable
                                 head={
@@ -324,7 +379,7 @@ export default function PawnShow({ pawn, statement, items, payments, cashRegiste
 function PawnPayDialog({ open, onClose, pawn, statement }: { open: boolean; onClose: () => void; pawn: PawnDetail; statement: PawnStatement }) {
     const monthly = toNumber(statement.monthly_interest);
     const balance = toNumber(pawn.principal_balance);
-    const redemptionMonths = monthly > 0 ? Math.round((toNumber(statement.redemption_amount) - balance) / monthly) : 0;
+    const redemptionMonths = statement.redemption_months;
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         months: '0',
@@ -337,16 +392,21 @@ function PawnPayDialog({ open, onClose, pawn, statement }: { open: boolean; onCl
         if (open) {
             reset();
             clearErrors();
-            setData((d) => ({ ...d, months: String(Math.max(statement.months_due, 1)), principal_amount: '0' }));
+            setData((d) => ({ ...d, months: String(Math.min(statement.months_due, 24)), principal_amount: '0' }));
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     const total = Number(data.months) * monthly + toNumber(data.principal_amount);
 
+    const suggestedMonths = Math.min(24, Math.max(statement.months_due, 1));
     const presets = [
-        { label: `Interés (${Math.max(statement.months_due, 1)} mes)`, months: Math.max(statement.months_due, 1), principal: 0 },
-        { label: 'Rescate total', months: redemptionMonths, principal: balance },
+        {
+            label: statement.months_due ? `Interés (${suggestedMonths} ${suggestedMonths === 1 ? 'mes' : 'meses'})` : 'Adelantar 1 mes',
+            months: suggestedMonths,
+            principal: 0,
+        },
+        ...(redemptionMonths <= 24 ? [{ label: 'Rescate total', months: redemptionMonths, principal: balance }] : []),
     ];
 
     const submit: FormEventHandler = (e) => {
@@ -404,6 +464,13 @@ function PawnPayDialog({ open, onClose, pawn, statement }: { open: boolean; onCl
                             />
                         </Field>
                     </div>
+                    {Number(data.months) > statement.months_due && (
+                        <p className="text-muted-foreground text-sm">
+                            {statement.redemption_months > statement.months_due && toNumber(data.principal_amount) === balance
+                                ? 'El rescate el mismo día incluye un mes mínimo de interés.'
+                                : 'Este cobro incluye interés adelantado.'}
+                        </p>
+                    )}
                     <Field label="Nota (opcional)" error={errors.notes}>
                         <Textarea value={data.notes} onChange={(e) => setData('notes', e.target.value)} className="min-h-[56px]" />
                     </Field>

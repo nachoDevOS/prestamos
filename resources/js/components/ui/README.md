@@ -32,3 +32,7 @@ Si necesitas una pieza que no está aquí (ej: `card`, `badge`, `alert`), agrég
 ```bash
 npx shadcn@latest add card
 ```
+
+## Campos numéricos
+
+Usá `<Input type="number" />` para montos, tasas, cantidades y plazos. Al girar la rueda sobre el campo, el componente quita el foco y permite desplazar la página sin cambiar el valor. Si pasás un manejador `onWheel`, se ejecuta después de quitar el foco.

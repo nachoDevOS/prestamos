@@ -14,7 +14,6 @@ use App\Support\PaymentSplit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -76,7 +75,7 @@ class InventoryController extends Controller
     {
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1'],
-            'items.*' => ['string', Rule::exists('inventory_items', 'code')],
+            'items.*' => ['string', InventoryItem::publicCodeRule()],
             'buyer_name' => ['nullable', 'string', 'max:120'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],

@@ -20,6 +20,7 @@ use App\Models\Setting;
 use App\Support\Money;
 use App\Support\PaymentSplit;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  */
 class PawnService
 {
-    public function __construct(private CashRegisterService $cash) {}
+    public function __construct(private CashRegisterService $cash, private PawnInterestSchedule $schedule) {}
 
     /**
      * Tasación sugerida de una joya: gramos × precio del oro según quilataje (Configuración).
@@ -49,7 +50,7 @@ class PawnService
     /**
      * Recibe las prendas y entrega el dinero.
      *
-     * @param  list<array{pawn_category_id: int, description: string, quantity?: int, weight_grams?: ?float, karat?: ?int, silver_purity?: ?int, features?: array<string, string>, appraised_value: float|string, loan_amount?: float|string|null, photo?: ?string}>  $items  loan_amount: lo prestado por la prenda; si todas lo traen, el préstamo es su suma
+     * @param  list<array{pawn_category_id: int, description: string, quantity?: int, weight_grams?: ?float, karat?: ?int, silver_purity?: ?int, features?: array<string, string>, appraised_value: float|string, loan_amount?: float|string|null, photo?: string|Closure|null}>  $items  loan_amount: lo prestado por la prenda; si todas lo traen, el préstamo es su suma
      * @param  array{principal: float|string, term_months: int, disbursed_at?: ?string, storage_location?: ?string, notes?: ?string}  $data  disbursed_at: fecha del préstamo (desde ella corre el interés); vacía = hoy
      */
     public function create(Customer $customer, array $items, array $data, CashRegister $register): Pawn
@@ -69,6 +70,10 @@ class PawnService
         }
         $principal = $byItem ? array_sum(array_map(fn (array $item) => Money::cents($item['loan_amount']), $items)) : Money::cents($data['principal']);
 
+        if ($byItem && isset($data['principal']) && $principal !== Money::cents($data['principal'])) {
+            throw ValidationException::withMessages(['principal' => 'El monto a entregar debe coincidir con la suma de lo prestado por cada prenda.']);
+        }
+
         // El % de la categoría (loan_to_value) es solo lo recomendado: el tope es el avalúo
         if ($principal <= 0 || $principal > $appraised) {
             throw ValidationException::withMessages(['principal' => 'No se puede prestar más que el avalúo ('.Money::format($appraised).').']);
@@ -81,6 +86,7 @@ class PawnService
         $loanDate = CarbonImmutable::parse($data['disbursed_at'] ?? 'today')->startOfDay();
 
         return DB::transaction(function () use ($customer, $items, $data, $register, $categories, $principal, $appraised, $rate, $graceDays, $loanDate, $byItem) {
+            $register = CashRegister::lockForUpdate()->findOrFail($register->id);
             $pawn = Pawn::create([
                 'number' => Sequence::next('pawn', 'EM'),
                 'customer_id' => $customer->id,
@@ -99,6 +105,8 @@ class PawnService
                 'disbursement_cash_register_id' => $register->id,
             ]);
 
+            $this->cash->record($register, CashMovementType::PawnDisbursement, $principal, "Empeño {$pawn->number} · {$customer->full_name}", $pawn);
+
             foreach ($items as $item) {
                 $kind = $categories[$item['pawn_category_id']]->kind;
                 $pawn->items()->create([
@@ -113,12 +121,12 @@ class PawnService
                     'loan_amount' => $byItem ? Money::amount(Money::cents($item['loan_amount'])) : null,
                     // % de la categoría al momento del empeño: si después cambia la categoría, esta prenda no cambia
                     'monthly_interest_rate' => $categories[$item['pawn_category_id']]->monthly_interest_rate,
-                    'photo' => $item['photo'] ?? null,
+                    'photo' => value($item['photo'] ?? null),
                     'status' => PawnItemStatus::InCustody,
                 ]);
             }
 
-            $this->cash->record($register, CashMovementType::PawnDisbursement, $principal, "Empeño {$pawn->number} · {$customer->full_name}", $pawn);
+            $this->schedule->generate($pawn);
 
             return $pawn;
         });
@@ -127,7 +135,7 @@ class PawnService
     /**
      * Estado de cuenta a una fecha: meses de interés que debe, cuánto es, si está vencido y cuánto cuesta rescatarlo.
      *
-     * @return array{months_due: int, monthly_interest: string, interest_due: string, redemption_amount: string, is_expired: bool, days_overdue: int, forfeitable_on: string}
+     * @return array{months_due: int, monthly_interest: string, interest_due: string, redemption_months: int, redemption_amount: string, is_expired: bool, days_overdue: int, forfeitable_on: string}
      */
     public function statement(Pawn $pawn, ?CarbonImmutable $date = null): array
     {
@@ -135,14 +143,16 @@ class PawnService
         $monthly = $this->monthlyInterestCents($pawn);
         $monthsDue = $pawn->status === PawnStatus::Active ? $this->monthsDue($pawn, $date) : 0;
         $dueDate = CarbonImmutable::parse($pawn->due_date);
-        $forfeitableOn = $dueDate->addDays($pawn->grace_days);
+        $forfeitableOn = $dueDate->addDays($pawn->grace_days + 1);
+        $redemptionMonths = max($monthsDue, $this->minimumMonths($pawn));
 
         return [
             'months_due' => $monthsDue,
             'monthly_interest' => Money::amount($monthly),
             'interest_due' => Money::amount($monthly * $monthsDue),
-            'redemption_amount' => Money::amount($monthly * max($monthsDue, $this->minimumMonths($pawn, $date)) + Money::cents($pawn->principal_balance)),
-            'is_expired' => $pawn->status === PawnStatus::Active && $date->greaterThan($forfeitableOn),
+            'redemption_months' => $redemptionMonths,
+            'redemption_amount' => Money::amount($monthly * $redemptionMonths + Money::cents($pawn->principal_balance)),
+            'is_expired' => $pawn->status === PawnStatus::Active && $date->greaterThanOrEqualTo($forfeitableOn),
             'days_overdue' => $pawn->status === PawnStatus::Active && $date->greaterThan($dueDate) ? (int) $dueDate->diffInDays($date) : 0,
             'forfeitable_on' => $forfeitableOn->toDateString(),
         ];
@@ -166,7 +176,7 @@ class PawnService
             $balance = Money::cents($pawn->principal_balance);
             $monthsDue = $this->monthsDue($pawn, $today);
             $isRedemption = $principalCents > 0 && $principalCents >= $balance;
-            $required = $isRedemption ? max($monthsDue, $this->minimumMonths($pawn, $today)) : $monthsDue;
+            $required = $isRedemption ? max($monthsDue, $this->minimumMonths($pawn)) : $monthsDue;
 
             if ($principalCents > $balance) {
                 throw ValidationException::withMessages(['principal_amount' => 'El capital pendiente es '.Money::format($balance).'.']);
@@ -178,9 +188,15 @@ class PawnService
                 throw ValidationException::withMessages(['months' => 'Indica los meses de interés o el capital a pagar.']);
             }
 
-            $interest = $this->monthlyInterestCents($pawn) * $months;
+            $through = $this->schedule->covered($pawn) + $months;
+            $this->schedule->generate($pawn, $through);
+            $periods = $pawn->interests()->whereNull('pawn_payment_id')->where('period_number', '<=', $through)->get();
+            if ($periods->count() !== $months) {
+                throw ValidationException::withMessages(['months' => 'Revisa los períodos pendientes del empeño.']);
+            }
+            $interest = $periods->sum(fn ($period) => Money::cents($period->interest_amount));
             $split = PaymentSplit::resolve($paymentMethod, $interest + $principalCents);
-            $paidUntil = CarbonImmutable::parse($pawn->interest_paid_until)->addMonthsNoOverflow($months);
+            $paidUntil = $this->schedule->cutoff($pawn, $through);
             $type = $isRedemption ? PawnPaymentType::Redemption : ($principalCents > 0 ? PawnPaymentType::Amortization : PawnPaymentType::Interest);
 
             $payment = $pawn->payments()->create([
@@ -197,11 +213,15 @@ class PawnService
                 'notes' => $notes,
             ]);
 
+            foreach ($periods as $period) {
+                $period->update(['pawn_payment_id' => $payment->id]);
+            }
+
             $pawn->update([
                 'interest_paid_until' => $paidUntil,
                 'principal_balance' => Money::amount($balance - $principalCents),
                 // Pagar interés renueva: la fecha límite queda un mes después de lo pagado
-                'due_date' => max(CarbonImmutable::parse($pawn->due_date), $paidUntil->addMonthNoOverflow()),
+                'due_date' => max(CarbonImmutable::parse($pawn->due_date), $this->schedule->cutoff($pawn, $through + 1)),
                 'status' => $isRedemption ? PawnStatus::Redeemed : PawnStatus::Active,
                 'redeemed_at' => $isRedemption ? now() : null,
             ]);
@@ -222,11 +242,13 @@ class PawnService
      */
     public function forfeit(Pawn $pawn): Pawn
     {
-        if (! $this->statement($pawn)['is_expired']) {
-            throw ValidationException::withMessages(['pawn' => 'Solo se adjudica un empeño vencido y con los días de gracia cumplidos.']);
-        }
-
         return DB::transaction(function () use ($pawn) {
+            $pawn = Pawn::lockForUpdate()->findOrFail($pawn->id);
+            $this->schedule->generate($pawn);
+            if (! $this->statement($pawn)['is_expired']) {
+                throw ValidationException::withMessages(['pawn' => 'Solo se adjudica un empeño vencido y con los días de gracia cumplidos.']);
+            }
+
             $items = $pawn->items()->with('category')->get();
             $balance = Money::cents($pawn->principal_balance);
             $appraised = max(1, $items->sum(fn (PawnItem $item) => Money::cents($item->appraised_value)));
@@ -283,24 +305,17 @@ class PawnService
 
     public function monthlyInterestCents(Pawn $pawn): int
     {
-        return (int) round(Money::cents($pawn->principal_balance) * (float) $pawn->monthly_interest_rate / 100);
+        return $this->schedule->monthlyCents($pawn);
     }
 
     /** Meses empezados desde lo pagado hasta la fecha: del 08/12 al 10/12 → 1; al 08/01 → 1; al 09/01 → 2. */
     public function monthsDue(Pawn $pawn, CarbonImmutable $date): int
     {
-        $from = CarbonImmutable::parse($pawn->interest_paid_until);
-        $months = 0;
-        while ($from->addMonthsNoOverflow($months)->lessThan($date)) {
-            $months++;
-        }
-
-        return $months;
+        return max(0, $this->schedule->started($pawn, $date) - $this->schedule->covered($pawn));
     }
 
-    /** Al rescatar el mismo día del empeño igual se cobra un mes de interés. */
-    private function minimumMonths(Pawn $pawn, CarbonImmutable $date): int
+    private function minimumMonths(Pawn $pawn): int
     {
-        return CarbonImmutable::parse($pawn->interest_paid_until)->isSameDay(CarbonImmutable::parse($pawn->disbursed_at)) ? 1 : 0;
+        return $this->schedule->covered($pawn) === 0 ? 1 : 0;
     }
 }

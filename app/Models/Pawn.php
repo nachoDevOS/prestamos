@@ -46,6 +46,11 @@ class Pawn extends Model
         ];
     }
 
+    public function interests(): HasMany
+    {
+        return $this->hasMany(PawnInterest::class)->orderBy('period_number');
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class)->withTrashed();

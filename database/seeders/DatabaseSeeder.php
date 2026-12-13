@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
         $this->call(CustomerSeeder::class);
         // Préstamos, empeños, rutas y cobradores de demostración
         $this->call(LendingSeeder::class);
+        $this->call(PawnInterestSeeder::class);
     }
 
     /**
