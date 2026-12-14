@@ -92,6 +92,13 @@ Route::middleware('auth')->group(function () {
         Route::get('pawns/create', [PawnController::class, 'create'])->name('pawns.create')->middleware('can:empenos.crear');
         Route::post('pawns', [PawnController::class, 'store'])->name('pawns.store')->middleware('can:empenos.crear');
         Route::get('pawns/{pawn}', [PawnController::class, 'show'])->name('pawns.show')->middleware('can:empenos.ver');
+        Route::get('pawns/{pawn}/contract', [PawnController::class, 'contract'])->name('pawns.contract')->middleware('can:empenos.ver');
+        Route::get('pawns/{pawn}/edit', [PawnController::class, 'edit'])->name('pawns.edit')->middleware('can:empenos.editar');
+        Route::put('pawns/{pawn}', [PawnController::class, 'update'])->name('pawns.update')->middleware('can:empenos.editar');
+        Route::delete('pawns/{pawn}', [PawnController::class, 'destroy'])->name('pawns.destroy')->middleware('can:empenos.eliminar');
+        Route::post('pawns/{pawn}/approve', [PawnController::class, 'approve'])->name('pawns.approve')->middleware('can:empenos.aprobar');
+        Route::post('pawns/{pawn}/interests/{period}/adjustments', [PawnController::class, 'adjustInterest'])
+            ->whereNumber('period')->name('pawns.interests.adjust')->middleware('can:empenos.ajustar_interes');
         Route::post('pawns/{pawn}/payments', [PawnController::class, 'pay'])->name('pawns.pay')->middleware('can:empenos.cobrar');
         Route::post('pawns/{pawn}/forfeit', [PawnController::class, 'forfeit'])->name('pawns.forfeit')->middleware('can:empenos.adjudicar');
         Route::get('pawns/{pawn}/payments/{payment}/receipt', [PawnController::class, 'receipt'])->name('pawns.receipt')->middleware('can:empenos.ver');

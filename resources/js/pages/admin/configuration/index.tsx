@@ -1,6 +1,7 @@
 import { ConfirmDialog } from '@/components/admin/common/confirm-dialog';
 import { Field, RequiredMark } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { ActionButton } from '@/components/admin/common/row-actions';
 import { Panel, PanelHeader } from '@/components/admin/dashboard/panel';
 import InputError from '@/components/shared/input-error';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,7 @@ export default function Configuration({ settings, holidays }: Props) {
 
     const { data, setData, put, processing, errors, isDirty, setDefaults } = useForm({
         company_name: settings.company_name ?? '',
+        company_branch: settings.company_branch ?? '',
         company_phone: settings.company_phone ?? '',
         company_address: settings.company_address ?? '',
         receipt_footer: settings.receipt_footer ?? '',
@@ -89,14 +91,23 @@ export default function Configuration({ settings, holidays }: Props) {
                 <div className="grid items-start gap-4 xl:grid-cols-2">
                     <div className="flex min-w-0 flex-col gap-4">
                         <Panel>
-                            <PanelHeader icon={Building2} title="Empresa" description="Aparece en los recibos." />
+                            <PanelHeader icon={Building2} title="Empresa" description="El nombre del contrato se toma de APP_NAME." />
                             <div className="grid gap-3 p-4 sm:grid-cols-2">
-                                <Field label="Nombre" required htmlFor="company_name" error={errors.company_name}>
+                                <Field label="Nombre para recibos" required htmlFor="company_name" error={errors.company_name}>
                                     <Input
                                         id="company_name"
                                         form="settings-form"
                                         value={data.company_name}
                                         onChange={(e) => setData('company_name', e.target.value)}
+                                        disabled={!canEdit}
+                                    />
+                                </Field>
+                                <Field label="Sucursal del contrato" htmlFor="company_branch" error={errors.company_branch}>
+                                    <Input
+                                        id="company_branch"
+                                        form="settings-form"
+                                        value={data.company_branch}
+                                        onChange={(e) => setData('company_branch', e.target.value)}
                                         disabled={!canEdit}
                                     />
                                 </Field>
@@ -191,14 +202,7 @@ export default function Configuration({ settings, holidays }: Props) {
                                         </span>
                                         <span className="min-w-0 flex-1 truncate">{h.name}</span>
                                         {canRemoveHoliday && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setRemoving(h)}
-                                                className="text-muted-foreground rounded-md p-1 hover:text-rose-600"
-                                                aria-label={`Quitar ${h.name}`}
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </button>
+                                            <ActionButton icon={Trash2} tone="danger" label={`Quitar ${h.name}`} onClick={() => setRemoving(h)} />
                                         )}
                                     </div>
                                 ))}
@@ -380,14 +384,7 @@ function MetalPrices({
                                     </span>
                                 </div>
                                 {!disabled && (
-                                    <button
-                                        type="button"
-                                        onClick={() => remove(grade)}
-                                        className="text-muted-foreground hover:text-destructive shrink-0 rounded-md p-1"
-                                        aria-label={`Quitar ${gradeLabel(grade)}`}
-                                    >
-                                        <X className="size-4" />
-                                    </button>
+                                    <ActionButton icon={X} tone="danger" label={`Quitar ${gradeLabel(grade)}`} onClick={() => remove(grade)} />
                                 )}
                             </div>
                             <InputError message={errorFor(grade)} />

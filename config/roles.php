@@ -31,7 +31,8 @@ return [
         'desembolsar' => 'Desembolsar',
         'cobrar' => 'Cobrar',
         'anular' => 'Anular',
-        'adjudicar' => 'Adjudicar',
+        'ajustar_interes' => 'Ajustar interés',
+        'adjudicar' => 'Pasar a inventario',
         'cerrar' => 'Cerrar',
         'exportar' => 'Exportar',
     ],
@@ -45,8 +46,8 @@ return [
         ],
         'empenos' => [
             'label' => 'Empeños',
-            'description' => 'Recibir prendas y prestar, cobrar interés, rescates y adjudicar vencidos.',
-            'actions' => ['ver', 'crear', 'cobrar', 'adjudicar'],
+            'description' => 'Registrar empeños, cobrar intereses, rescatar prendas y pasarlas a inventario.',
+            'actions' => ['ver', 'crear', 'editar', 'eliminar', 'aprobar', 'cobrar', 'ajustar_interes', 'adjudicar'],
         ],
         'cobranza' => [
             'label' => 'App de cobranza',
@@ -70,7 +71,7 @@ return [
         ],
         'inventario' => [
             'label' => 'Inventario y ventas',
-            'description' => 'Prendas adjudicadas a la venta. Editar = cambiar precio. Crear = vender.',
+            'description' => 'Prendas de empeños para la venta. Editar = cambiar precio. Crear = vender.',
             'actions' => ['ver', 'crear', 'editar'],
         ],
         'reportes' => [
@@ -123,7 +124,7 @@ return [
         ],
         'Cajero' => [
             'prestamos.ver', 'prestamos.crear', 'prestamos.desembolsar', 'prestamos.cobrar',
-            'empenos.ver', 'empenos.crear', 'empenos.cobrar', 'rendiciones.ver', 'rendiciones.crear',
+            'empenos.ver', 'empenos.crear', 'empenos.editar', 'empenos.aprobar', 'empenos.cobrar', 'rendiciones.ver', 'rendiciones.crear',
             'cajas.editar', 'cajas.cerrar', 'inventario.ver', 'inventario.crear', 'clientes.ver', 'clientes.crear', 'clientes.editar',
         ],
         'Cobrador' => ['cobranza.ver', 'cobranza.cobrar', 'clientes.ver', 'prestamos.ver'],

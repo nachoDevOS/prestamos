@@ -2,7 +2,7 @@ import { ConfirmDialog } from '@/components/admin/common/confirm-dialog';
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { Field, Toggle } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { StatusBadge } from '@/components/admin/common/user-badges';
@@ -133,6 +133,24 @@ export default function LoanProducts({ products, filters, lateFeeTypes }: Props)
                                 </Td>
                                 <Td>
                                     <RowActions>
+                                        <DetailAction
+                                            label="Ver tipo de préstamo"
+                                            title={product.name}
+                                            fields={{
+                                                Interés: toNumber(product.interest_rate) + '%',
+                                                Plazo: product.default_term_days + ' días',
+                                                Mínimo: money(product.min_amount),
+                                                Máximo: product.max_amount ? money(product.max_amount) : 'Sin límite',
+                                                'Días de cobro': weekdaysLabel(product.collection_weekdays ?? [1, 2, 3, 4, 5, 6]),
+                                                'Omite feriados': product.skip_holidays ? 'Sí' : 'No',
+                                                'Mora diaria':
+                                                    product.late_fee_type === 'fixed'
+                                                        ? money(product.late_fee_value)
+                                                        : toNumber(product.late_fee_value) + '%',
+                                                Gracia: product.grace_days + ' días',
+                                                Descripción: product.description,
+                                            }}
+                                        />
                                         {can('catalogos.editar') && (
                                             <ActionButton
                                                 icon={Pencil}

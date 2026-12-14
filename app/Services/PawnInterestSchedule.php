@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PawnStatus;
 use App\Models\Pawn;
+use App\Models\PawnInterest;
 use App\Models\PawnPayment;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -43,6 +44,46 @@ class PawnInterestSchedule
         return (int) round(Money::cents($pawn->principal_balance) * (float) $pawn->monthly_interest_rate / 100);
     }
 
+    /**
+     * Solo proyecta los meses que todavía no generó la tarea diaria.
+     *
+     * @param  iterable<PawnInterest>  $periods
+     */
+    public function pendingCents(int $covered, int $months, int $monthly, iterable $periods): int
+    {
+        $total = $monthly * $months;
+        foreach ($periods as $period) {
+            if ($period->pawn_payment_id === null && $period->period_number > $covered && $period->period_number <= $covered + $months) {
+                $total += Money::cents($period->interest_amount) - $monthly;
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * Los períodos en cero acompañan al cobro sin consumir el cupo de 24 meses con importe.
+     * Los adelantos mantienen su límite y months_paid admite hasta 255 períodos.
+     *
+     * @param  iterable<PawnInterest>  $periods  En orden de generación.
+     */
+    public function paymentMonthLimit(iterable $periods): int
+    {
+        $chargeable = 0;
+        $pending = 0;
+        foreach ($periods as $period) {
+            if ($period->pawn_payment_id !== null) {
+                continue;
+            }
+            if (Money::cents($period->interest_amount) > 0 && ++$chargeable > 24) {
+                break;
+            }
+            $pending++;
+        }
+
+        return min(255, max(24, $pending));
+    }
+
     /** Actualiza la ficha y la tarea diaria bajo el mismo bloqueo que los cobros. */
     public function refresh(Pawn $pawn): Pawn
     {
@@ -57,6 +98,10 @@ class PawnInterestSchedule
     /** Requiere un contrato nuevo o bloqueado dentro de una transacción. */
     public function generate(Pawn $pawn, int $advanceThrough = 0): void
     {
+        if ($pawn->status === PawnStatus::Pending) {
+            return;
+        }
+
         $last = (int) $pawn->interests()->max('period_number');
         if ($last === 0 && $this->covered($pawn) > 0) {
             $last = $this->importPayments($pawn);

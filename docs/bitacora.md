@@ -4,7 +4,144 @@
 
 Cada entrada registra el comportamiento que cambió, cómo se comprobó y qué queda por revisar. Las entradas más recientes van primero.
 
+## 14/12/2026
+
+### Empeños · Uso desde el celular
+
+La [lista](../resources/js/pages/admin/pawns/index.tsx) muestra un resumen por cliente y empeño con acciones visibles. La [barra de búsqueda](../resources/js/components/admin/common/table-toolbar.tsx) agrupa los filtros en celular. La [ficha](../resources/js/pages/admin/pawns/show.tsx) abre los vigentes en Cobros y separa Prendas y Detalles. Los diálogos de cobro, rescate, [ajuste](../resources/js/components/admin/lending/pawn-interest-adjustment.tsx) y paso a inventario se abren desde abajo. El [formulario](../resources/js/pages/admin/pawns/create.tsx) permite agregar otra prenda al final. Se adaptaron los [campos por prenda](../resources/js/components/admin/lending/pawn-item-row.tsx) y los [controles táctiles](../resources/css/app.css). Se conservan la tabla de escritorio, los permisos y los cálculos. Ver [guía de uso](../GUIA.md#empeños-desde-el-celular).
+
+Se usaron componentes reales y datos ficticios en Chrome a 320, 390, 430, 667 y 1.366 px. Se verificaron la lista, los formularios, la ficha, la selección de meses y el tamaño de los diálogos. En los tres anchos menores se comprobó con toques simulados que los filtros se abren y sus etiquetas iniciales se leen completas. Pasaron 65 pruebas de empeños, TypeScript, ESLint y la compilación. Vite conserva dos avisos sobre los fondos laterales. No se probaron dispositivos físicos ni se enviaron operaciones reales.
+
+### Interfaz general · Cierre de modales
+
+[DialogContent](../resources/js/components/ui/dialog.tsx) y [SheetContent](../resources/js/components/ui/sheet.tsx) impiden que un clic o toque fuera cierre la ventana. El [buscador](../resources/js/components/admin/layout/command-menu.tsx) y el [menú lateral móvil](../resources/js/components/ui/sidebar.tsx) ahora muestran la X. Se conservan Escape, los botones del formulario y el cierre al completar una operación. Ver [guía de modales](../GUIA.md#cierre-de-ventanas-modales).
+
+Se revisaron los 27 usos de DialogContent y el panel móvil. Pasaron nueve comprobaciones en Chrome con componentes reales y datos ficticios a 1.100 y 390 píxeles. Se verificaron el ajuste de interés, las confirmaciones, una ficha de detalle, el buscador y el menú móvil, incluida la conservación del texto. Los toques se simularon en Chrome. Pasaron ESLint, TypeScript y la compilación con los dos avisos previos de Vite sobre los fondos laterales.
+
+## 13/12/2026
+
+### Empeños · Motivo del ajuste de interés
+
+El [formulario](../resources/js/components/admin/lending/pawn-interest-adjustment.tsx) muestra cuántas letras faltan para llegar a 15. [PawnService](../app/Services/PawnService.php) exige el mismo mínimo para descontar, condonar o restaurar. Se cuentan letras Unicode y se conserva el máximo de 500 caracteres. Los motivos anteriores se mantienen.
+
+Pasaron 65 pruebas de empeños, incluidas las [pruebas del límite](../tests/Feature/Lending/PawnServiceTest.php), Pint, ESLint, TypeScript y la compilación. Se comprobó en Chrome el bloqueo con 14 letras más números y signos, y la habilitación con 15 letras incluida una vocal con tilde. Vite conserva los dos avisos sobre los fondos laterales.
+
+### Empeños · Ajustes de interés por mes
+
+La [ficha](../resources/js/pages/admin/pawns/show.tsx) permite descontar, condonar y restaurar el importe de un mes generado y pendiente con el permiso `empenos.ajustar_interes`. El [formulario](../resources/js/components/admin/lending/pawn-interest-adjustment.tsx) exige un motivo, muestra el descuento y permite consultar el historial después del cobro. Ver [guía de uso y despliegue](../GUIA.md#ajustar-un-interés-generado).
+
+[PawnService](../app/Services/PawnService.php) bloquea el empeño y comprueba la versión del ajuste. [PawnInterestAdjustment](../app/Models/PawnInterestAdjustment.php) conserva autor, rol, fecha, motivo y ambos importes. [PawnInterestSchedule](../app/Services/PawnInterestSchedule.php) usa los importes guardados y proyecta solo los meses faltantes. La lista, la ficha, el reporte, el cobro y el rescate reflejan el cambio. El ajuste deja intactos caja, contrato, tasa y fechas. Se aplicó la migración local y se sincronizó el catálogo sin reasignar roles existentes.
+
+Pasaron 209 pruebas de PHPUnit con 1.892 aserciones, incluidas [7 unitarias](../tests/Unit/PawnInterestScheduleTest.php) y las [pruebas del flujo](../tests/Feature/Lending/PawnServiceTest.php) de permisos, importes inválidos, cambios concurrentes, condonación, restauración, recibos y rescate. También pasaron Pint, TypeScript, ESLint y la compilación. En Chrome se revisó el modal con datos ficticios en escritorio claro y móvil oscuro. Vite mantiene dos avisos anteriores sobre fondos laterales. Los meses condonados se vinculan al siguiente cobro positivo y quedan fuera del cupo de 24 meses con importe.
+
+### Empeños e inventario · Campo numérico de venta
+
+[SalePriceField](../resources/js/components/admin/lending/sale-price-field.tsx) usa `type="number"`, mínimo de Bs 1 y pasos de Bs 1. En Chrome se verificaron el incremento nativo, el bloqueo de teclas y pegados inválidos y el recálculo de importes con datos ficticios. La apariencia de las flechas depende del navegador. Pasaron 15 pruebas de precios y transferencias, ESLint, TypeScript y la compilación.
+
+### Empeños e inventario · Precios de venta enteros
+
+El [campo compartido](../resources/js/components/admin/lending/sale-price-field.tsx) y la [validación del servidor](../app/Support/SalePrice.php) aceptan solo enteros positivos de hasta 12 cifras, tanto al pasar prendas a inventario como al editar su precio. El [precio sugerido](../app/Services/PawnService.php) se redondea al boliviano más cercano. Se conservan el avalúo, el costo y los precios históricos. Ver [guía de precios](../GUIA.md#14-precio-de-venta-al-pasar-a-inventario).
+
+Pasaron 63 pruebas de empeños, pagos y pantallas, Pint, ESLint, TypeScript y compilación. En Chrome se usaron datos ficticios y entradas simuladas para comprobar el rechazo de cero, signos, letras, decimales y valores demasiado largos. Se verificó el bloqueo de la confirmación con un campo vacío. No se modificaron registros reales.
+
+### Empeños · Precio de venta al pasar a inventario
+
+El [modal](../resources/js/pages/admin/pawns/show.tsx) propone el avalúo por artículo y permite editar el precio con `inventario.editar`. Muestra la venta prevista y la ganancia o pérdida bruta estimada. Cada lote conserva un precio total. [TransferPawnToInventoryRequest](../app/Http/Requests/Admin/TransferPawnToInventoryRequest.php) verifica permiso e importes. [PawnController](../app/Http/Controllers/Admin/PawnController.php) entrega los precios a [PawnService](../app/Services/PawnService.php), que comprueba las prendas bajo bloqueo antes de ingresar los artículos. Se conservan avalúos, costo, contrato y caja. Ver [guía de precios](../GUIA.md#14-precio-de-venta-al-pasar-a-inventario).
+
+Pasaron 56 pruebas de empeños, formas de pago y pantallas, además de Pint, ESLint, TypeScript y compilación. [PawnServiceTest](../tests/Feature/Lending/PawnServiceTest.php) cubre precios distintos, datos incompletos, importes inválidos, prendas ajenas y permisos. En Chrome se revisaron la edición, el reinicio al cancelar, las estimaciones y la vista sin permiso con datos ficticios. No se cerraron empeños reales.
+
+### Empeños · Pasar a inventario
+
+La [ficha](../resources/js/pages/admin/pawns/show.tsx) muestra «Pasar a inventario». El diálogo identifica el empeño, el cliente y las prendas con sus cantidades y fotos disponibles. Distingue el costo de ingreso (capital pendiente) del precio inicial de venta (avalúo). Permite revisar el contrato emitido y advierte que el cierre impide rescatar las prendas y no registra un cobro.
+
+El [listado](../resources/js/pages/admin/pawns/index.tsx), los [filtros](../app/Http/Controllers/Admin/PawnController.php) y los [reportes](../app/Http/Controllers/Admin/ReportController.php) usan «Para inventario». Se actualizaron las etiquetas de estado, permisos, categorías e inventario. Se mantienen el permiso interno `empenos.adjudicar`, el plazo de gracia, los contratos y la operación de [PawnService](../app/Services/PawnService.php).
+
+Pasaron 45 pruebas de empeños y pantallas, Pint, ESLint, TypeScript y la compilación. En Chrome se comprobó el diálogo con datos ficticios, una y varias prendas, en escritorio y celular con ambos temas. No se ejecutó el pase en la base local. El diálogo no compara la gracia registrada con el texto del PDF.
+
+### Empeños · Ajuste local del plazo de gracia
+
+Para probar la adjudicación, se redujo de 30 a 1 día la gracia de un único empeño de demostración en la base local. Se verificaron el valor guardado, la fecha calculada por [PawnService](../app/Services/PawnService.php), el filtro «Para adjudicar» y la integridad del PDF mediante su hash. El contrato original conserva los 30 días. La prenda sigue en custodia. El ajuste no cambia la categoría, los datos iniciales del proyecto ni las reglas de edición.
+
+### Empeños · Columna Código
+
+En el [listado](../resources/js/pages/admin/pawns/index.tsx), la primera columna se llama «Código». Los pendientes muestran los 16 caracteres en grupos de cuatro separados con margen visual. Los aprobados conservan su número `EM-`. El texto usa los tonos neutros del tema y solo el punto del estado lleva color. Se revisó la columna con datos ficticios en Chrome en ambos temas y en celular. Pasaron ESLint, TypeScript y la compilación. El cambio se limita a la presentación.
+
+### Empeños · Lectura de la tabla
+
+El [listado](../resources/js/pages/admin/pawns/index.tsx) agrupa la referencia con el estado y las prendas con su avalúo. Los pendientes conservan el código completo. La fecha límite incluye avisos de vencimiento y adjudicación. En celular también se ven las prendas. Se mantienen los filtros, permisos y colores de las acciones.
+
+Pasaron TypeScript, ESLint, la compilación y la revisión automática de diseño. Se revisó la página en Chrome con datos ficticios en ambos temas, entre 340 y 1450 px. En anchos intermedios la tabla admite desplazamiento horizontal y en celulares angostos pueden acortarse los textos de los filtros. La revisión fue visual, sin operar sobre empeños reales.
+
+### Empeños · Colores distintos para imprimir y descargar
+
+En el [listado](../resources/js/pages/admin/pawns/index.tsx), [Imprimir](../resources/js/components/admin/lending/print-pawn-contract.tsx) pasó a verde petróleo y Descargar PDF a violeta. Ambas acciones siguen visibles a un clic. Los tonos `print` y `download` de [ActionButton](../resources/js/components/admin/common/row-actions.tsx) reemplazan al tono compartido en [app.css](../resources/css/app.css). Pasaron ESLint, TypeScript y la compilación. Se revisó una muestra de los botones en Chrome con ambos temas. La verificación fue visual y no incluyó imprimir ni descargar contratos.
+
+### Empeños · Color de los botones del contrato
+
+En el [listado](../resources/js/pages/admin/pawns/index.tsx), [Imprimir](../resources/js/components/admin/lending/print-pawn-contract.tsx) y Descargar PDF usan el tono `neutral` de [ActionButton](../resources/js/components/admin/common/row-actions.tsx). El [estilo](../resources/css/app.css) usa azul casi negro en el tema claro y gris claro en el oscuro. Ver, Editar y Eliminar conservan sus colores. Pasaron ESLint, TypeScript y la compilación. La revisión se limitó al código y los archivos compilados.
+
+### Botones de acción como en Empeños
+
+- Se unificaron los accesos a fichas en el tablero, Préstamos, Cajas, historial del cliente, Monitoreo GPS, Rendiciones y reportes con enlaces. La app del cobrador también usa los botones de color para abrir préstamos, consultar rutas, llamar e imprimir recibos.
+- El ojo azul abre una ventana de consulta en movimientos de caja, rendiciones recibidas, Inventario, Rutas, tipos de préstamo, categorías de prenda, Usuarios y Roles. Las direcciones y Configuración usan el mismo estilo para editar o quitar datos según corresponda.
+- Los botones reutilizan los datos y permisos existentes. No se agregaron operaciones de escritura ni migraciones.
+- Se verificaron TypeScript, ESLint y la compilación de producción. En Chrome se probó la tabla de Usuarios con datos ficticios a 500 y 1320 px, con permisos de lectura y de gestión. Se comprobó la apertura del detalle, el cierre con Escape y el ancho de los botones sin desbordamiento horizontal.
+
+### Tipografía del contrato
+
+La [plantilla](../resources/views/pawns/contract.blade.php) usa Helvetica regular de 11 puntos, texto justificado y cláusulas en negrita sin subrayar. Se revisaron PDF de una y dos prendas en una hoja A4 y de treinta en tres páginas. Pasaron las pruebas de emisión y reconstrucción. Los PDF guardados conservan la tipografía de origen.
+
+### Contrato privado en cuatro cláusulas
+
+La [plantilla](../resources/views/pawns/contract.blade.php) sigue la referencia visual del usuario. Se agregó un [emblema financiero](../resources/views/pawns/emblem.blade.php) con marca de agua, número bajo el QR, texto en cursiva, prendas sin cuadrícula y firmas del deudor y del acreedor. Se mantienen los cálculos, las condiciones de gracia y los PDF anteriores. Se verificaron ejemplos de una y dos prendas en una página y de treinta en tres páginas. Pasaron las 42 pruebas de importes y empeños. Sigue pendiente la revisión legal.
+
+### Contrato privado de préstamo con garantía prendaria
+
+Se rediseñó la [plantilla](../resources/views/pawns/contract.blade.php) en blanco y negro, con cláusulas numeradas, tabla de prendas y bloque de firmas. [Money](../app/Support/Money.php) expresa el capital en palabras y centésimos mediante PHP Intl. Se conservaron los PDF anteriores y las reglas de cálculo. Se revisaron ejemplos ficticios de una y dos prendas en una hoja A4 y de treinta prendas en tres páginas. Pasaron las 42 pruebas de importes y empeños. La revisión fue técnica y visual. Queda pendiente la revisión legal del texto.
+
+### Listado de empeños sin tarjetas
+
+Se retiraron las cuatro tarjetas de resumen de [Empeños](../resources/js/pages/admin/pawns/index.tsx). Los filtros y la tabla quedan debajo del encabezado. Se conservan los filtros de vencimiento y adjudicación. Pasaron ESLint y TypeScript.
+
+### Filtros del listado de empeños
+
+En escritorio, [Empeños](../resources/js/pages/admin/pawns/index.tsx) agrupa estado y categoría a la izquierda del buscador mediante la opción `filtersBySearch` de [TableToolbar](../resources/js/components/admin/common/table-toolbar.tsx). El selector de cantidad sigue a la izquierda. Se mantiene la disposición móvil y la de los demás módulos. Pasaron ESLint, TypeScript y la compilación.
+
+### Registro pendiente y aprobación de empeños
+
+El [formulario](../resources/js/pages/admin/pawns/create.tsx) registra y edita pendientes sin caja. [PawnController](../app/Http/Controllers/Admin/PawnController.php) y [PawnService](../app/Services/PawnService.php) separan el registro del desembolso. La [ficha](../resources/js/pages/admin/pawns/show.tsx) confirma cliente, monto y caja antes de aprobar. Se conservan las fotos al editar y se genera el PDF con el responsable de aprobación. Las tareas históricas excluyen los pendientes. Ver [flujo y permisos](../GUIA.md#13-aprobación-de-empeños).
+
+Se aplicó la [migración](../database/migrations/2026_12_13_040817_add_approval_to_pawns_table.php) y se sincronizó el catálogo en MySQL local. Se conservaron los cuatro contratos existentes y su numeración. Las asignaciones de roles existentes se conservan al sincronizar. En instalaciones nuevas, Administrador tiene las tres acciones y Cajero puede editar y aprobar.
+
+Pasaron 179 pruebas, incluidas las de [aprobación, caja, edición, conservación de imágenes y borrado lógico](../tests/Feature/Lending/PawnServiceTest.php), además de Pint, ESLint, TypeScript y la compilación. Se comprobó en Chrome con datos simulados la ficha con y sin caja, la confirmación y el formulario de edición. No se realizaron desembolsos en la base local.
+
+### Contrato de empeño compacto
+
+Se reorganizó la [plantilla A4](../resources/views/pawns/contract.blade.php) con datos del cliente en una fila, resumen de importes y fechas, detalle de garantías en columnas y espacio para dos firmas. Se conservan las cláusulas y los PDF emitidos. Se revisó un ejemplo de dos artículos en una página y otro de treinta con encabezados repetidos. Pasaron las 36 pruebas de empeños.
+
+### Acciones del listado de empeños
+
+El [listado](../resources/js/pages/admin/pawns/index.tsx) incorpora tres botones por fila para ver la ficha, imprimir y descargar el contrato. Usa los botones de acción del sistema y comparte la [impresión](../resources/js/components/admin/lending/print-pawn-contract.tsx) con la ficha. El botón rojo descarga el PDF. Se mantienen los permisos del módulo.
+
+Pasaron TypeScript, ESLint y la compilación del frontend. Queda sin comprobar la impresión física.
+
 ## 12/12/2026
+
+### Contrato PDF común a todas las prendas
+
+[PawnService](../app/Services/PawnService.php) emite el contrato al registrar el desembolso mediante [PawnContractService](../app/Services/PawnContractService.php). Se agregaron la [plantilla A4](../resources/views/pawns/contract.blade.php), la sucursal opcional en Configuración, la consulta protegida y los botones en la ficha. El nombre de empresa se toma de `APP_NAME`. Ver [uso e instalación](../GUIA.md#12-contrato-único-de-empeño).
+
+Se migró MySQL local y se reconstruyeron cuatro contratos. La segunda ejecución generó cero. Se verificaron las cuatro huellas y los totales de caja. El almacenamiento rechazó la lectura de dos fotografías históricas. Los documentos afectados indican su ausencia.
+
+Pasaron las 177 pruebas, incluidas las de [prendas mixtas, archivos históricos, permisos, conservación tras un pago y reversión del alta](../tests/Feature/Lending/PawnServiceTest.php). Se revisó visualmente un PDF de prueba y pasaron TypeScript, ESLint y la compilación. Falta validar el texto con asesoría legal y probar la impresión física.
+
+### Selección de meses y rescate desde la ficha
+
+La [ficha del empeño](../resources/js/pages/admin/pawns/show.tsx) separa intereses pendientes y pagados. Permite seleccionar meses consecutivos desde el más antiguo, revisar el subtotal, abonar capital, adelantar o rescatar todas las prendas. El rescate incluye toda la deuda independientemente de la selección. Ver la [guía de cobro](../GUIA.md#cómo-cobrar-desde-la-ficha).
+
+[PawnController](../app/Http/Controllers/Admin/PawnController.php) valida la cobertura y el saldo enviados por la ficha. [PawnService](../app/Services/PawnService.php) comprueba ambos bajo bloqueo para impedir que una selección antigua cobre meses distintos. Sigue [pendiente el rescate de una sola prenda](pendientes/rescate-parcial-de-prendas.md) en contratos con varias.
+
+Pasaron las 63 pruebas de préstamos y empeños, incluido el [cobro repetido y rescate del saldo](../tests/Feature/Lending/PawnServiceTest.php), TypeScript, ESLint y la compilación. En Chrome se verificaron selección, subtotal y diálogo de rescate con datos simulados en formato móvil. No se hicieron cobros reales.
 
 ### Cálculo de intereses de empeños
 

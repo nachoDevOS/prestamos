@@ -4,6 +4,7 @@ import { Field } from '@/components/admin/common/field';
 import { LocationPicker } from '@/components/admin/common/location-picker';
 import { PageHeader } from '@/components/admin/common/page-header';
 import { PointsMap, directionsUrl } from '@/components/admin/common/points-map';
+import { ActionButton, RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { ToneBadge, type BadgeTone } from '@/components/admin/common/tone-badge';
@@ -64,7 +65,7 @@ interface CustomerPawn {
     items: string;
     principal: string;
     principal_balance: string;
-    due_date: string;
+    due_date: string | null;
     status_label: string;
     status_tone: BadgeTone;
 }
@@ -164,18 +165,27 @@ export default function CustomerShow({ customer, addresses, mapPoints, loans, pa
                                         <Th align="right">Monto</Th>
                                         <Th className="hidden md:table-cell">Avance</Th>
                                         <Th>Estado</Th>
+                                        {can('prestamos.ver') && (
+                                            <Th align="right" className="w-px">
+                                                Acciones
+                                            </Th>
+                                        )}
                                     </>
                                 }
                             >
                                 {loans.map((loan) => (
                                     <tr key={loan.code}>
                                         <Td>
-                                            <Link
-                                                href={route('admin.loans.show', loan.code)}
-                                                className="text-primary font-mono font-semibold hover:underline"
-                                            >
-                                                {loan.number}
-                                            </Link>
+                                            {can('prestamos.ver') ? (
+                                                <Link
+                                                    href={route('admin.loans.show', loan.code)}
+                                                    className="text-primary font-mono font-semibold hover:underline"
+                                                >
+                                                    {loan.number}
+                                                </Link>
+                                            ) : (
+                                                loan.number
+                                            )}
                                             <p className="text-muted-foreground text-xs">
                                                 {loan.product} · {formatDay(loan.created_at)}
                                             </p>
@@ -198,9 +208,16 @@ export default function CustomerShow({ customer, addresses, mapPoints, loans, pa
                                                 {loan.status_label}
                                             </ToneBadge>
                                         </Td>
+                                        {can('prestamos.ver') && (
+                                            <Td align="right">
+                                                <RowActions>
+                                                    <ViewLink label="Ver préstamo" href={route('admin.loans.show', loan.code)} />
+                                                </RowActions>
+                                            </Td>
+                                        )}
                                     </tr>
                                 ))}
-                                {loans.length === 0 && <EmptyRow colSpan={5} text="Sin préstamos." />}
+                                {loans.length === 0 && <EmptyRow colSpan={can('prestamos.ver') ? 6 : 5} text="Sin préstamos." />}
                             </DataTable>
                         </Panel>
 
@@ -213,30 +230,48 @@ export default function CustomerShow({ customer, addresses, mapPoints, loans, pa
                                         <Th>Prendas</Th>
                                         <Th align="right">Capital</Th>
                                         <Th>Estado</Th>
+                                        {can('empenos.ver') && (
+                                            <Th align="right" className="w-px">
+                                                Acciones
+                                            </Th>
+                                        )}
                                     </>
                                 }
                             >
                                 {pawns.map((pawn) => (
                                     <tr key={pawn.code}>
                                         <Td>
-                                            <Link
-                                                href={route('admin.pawns.show', pawn.code)}
-                                                className="text-primary font-mono font-semibold hover:underline"
-                                            >
-                                                {pawn.number}
-                                            </Link>
-                                            <p className="text-muted-foreground text-xs">Vence {formatDay(pawn.due_date)}</p>
+                                            {can('empenos.ver') ? (
+                                                <Link
+                                                    href={route('admin.pawns.show', pawn.code)}
+                                                    className="text-primary font-mono font-semibold hover:underline"
+                                                >
+                                                    {pawn.number}
+                                                </Link>
+                                            ) : (
+                                                pawn.number
+                                            )}
+                                            <p className="text-muted-foreground text-xs">
+                                                {pawn.due_date ? 'Vence ' + formatDay(pawn.due_date) : 'Sin desembolso'}
+                                            </p>
                                         </Td>
                                         <Td className="max-w-64 truncate">{pawn.items}</Td>
-                                        <Td align="right">{money(pawn.principal_balance)}</Td>
+                                        <Td align="right">{pawn.due_date ? money(pawn.principal_balance) : '—'}</Td>
                                         <Td>
                                             <ToneBadge tone={pawn.status_tone} dot>
                                                 {pawn.status_label}
                                             </ToneBadge>
                                         </Td>
+                                        {can('empenos.ver') && (
+                                            <Td align="right">
+                                                <RowActions>
+                                                    <ViewLink label="Ver empeño" href={route('admin.pawns.show', pawn.code)} />
+                                                </RowActions>
+                                            </Td>
+                                        )}
                                     </tr>
                                 ))}
-                                {pawns.length === 0 && <EmptyRow colSpan={4} text="Sin empeños." />}
+                                {pawns.length === 0 && <EmptyRow colSpan={can('empenos.ver') ? 5 : 4} text="Sin empeños." />}
                             </DataTable>
                         </Panel>
                     </div>
@@ -380,34 +415,16 @@ function PlaceRow({
                 <p className="text-muted-foreground text-xs">{address}</p>
                 {note && <p className="text-muted-foreground text-xs">{note}</p>}
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <RowActions className="shrink-0">
                 {lat && lng && (
-                    <a
-                        href={directionsUrl(lat, lng)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-primary hover:bg-muted rounded-md p-1.5"
-                        aria-label="Cómo llegar"
-                    >
+                    <a href={directionsUrl(lat, lng)} target="_blank" rel="noreferrer" className="btn-icon btn-icon-primary" aria-label="Cómo llegar">
                         <Navigation className="size-4" />
                     </a>
                 )}
-                {onEdit && (
-                    <button type="button" onClick={onEdit} className="text-muted-foreground hover:bg-muted rounded-md p-1.5" aria-label="Editar">
-                        <Pencil className="size-4" />
-                    </button>
-                )}
-                {onDelete && (
-                    <button
-                        type="button"
-                        onClick={onDelete}
-                        className="text-muted-foreground hover:bg-muted rounded-md p-1.5 hover:text-rose-600"
-                        aria-label="Eliminar"
-                    >
-                        <Trash2 className="size-4" />
-                    </button>
-                )}
-            </div>
+
+                {onEdit && <ActionButton icon={Pencil} tone="warning" label="Editar dirección" onClick={onEdit} />}
+                {onDelete && <ActionButton icon={Trash2} tone="danger" label="Eliminar dirección" onClick={onDelete} />}
+            </RowActions>
         </div>
     );
 }

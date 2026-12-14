@@ -1,8 +1,10 @@
 import { PageHeader } from '@/components/admin/common/page-header';
 import { PointsMap, type MapMarker, type MapPath } from '@/components/admin/common/points-map';
+import { ViewLink } from '@/components/admin/common/row-actions';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { Panel, PanelHeader } from '@/components/admin/dashboard/panel';
 import { Input } from '@/components/ui/input';
+import { useCan } from '@/hooks/use-can';
 import AdminLayout from '@/layouts/admin/admin-layout';
 import { formatDateTime, localToday, relativeTime } from '@/lib/format';
 import { distance, money } from '@/lib/money';
@@ -62,6 +64,7 @@ const initials = (name: string) =>
         .toUpperCase();
 
 export default function MonitorIndex({ date, collectors, events, geofence, googleMapsKey }: Props) {
+    const can = useCan();
     const [focus, setFocus] = useState<number | null>(null);
     const isToday = date === localToday();
 
@@ -187,20 +190,25 @@ export default function MonitorIndex({ date, collectors, events, geofence, googl
                     <PanelHeader title="Gestiones del día" description={`${visibleEvents.length} registro(s)`} />
                     <div className="divide-y">
                         {visibleEvents.map((event, i) => (
-                            <div key={i} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                            <div key={i} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                                 <ToneBadge tone={event.kind === 'payment' ? 'green' : 'blue'}>
                                     {event.kind === 'payment' ? 'Cobro' : 'Visita'}
                                 </ToneBadge>
-                                <div className="min-w-0 flex-1">
-                                    <Link href={route('admin.loans.show', event.loan_code)} className="font-medium hover:underline">
-                                        {event.title}
-                                    </Link>
+                                <div className="min-w-36 flex-1">
+                                    {can('prestamos.ver') ? (
+                                        <Link href={route('admin.loans.show', event.loan_code)} className="font-medium hover:underline">
+                                            {event.title}
+                                        </Link>
+                                    ) : (
+                                        event.title
+                                    )}
                                     <span className="text-muted-foreground"> · {event.detail}</span>
                                 </div>
                                 <span className={cn('num shrink-0 text-xs', event.far ? 'font-semibold text-rose-600' : 'text-muted-foreground')}>
                                     {event.lat === null ? 'sin GPS' : `a ${distance(event.distance)}`}
                                 </span>
                                 <span className="text-muted-foreground shrink-0 text-xs">{formatDateTime(event.at)}</span>
+                                {can('prestamos.ver') && <ViewLink label="Ver préstamo" href={route('admin.loans.show', event.loan_code)} />}
                             </div>
                         ))}
                         {visibleEvents.length === 0 && (

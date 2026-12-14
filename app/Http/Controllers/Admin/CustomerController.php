@@ -85,11 +85,11 @@ class CustomerController extends Controller
             ]),
             'pawns' => $customer->pawns->map(fn (Pawn $pawn) => [
                 'code' => $pawn->code,
-                'number' => $pawn->number,
+                'number' => $pawn->number ?? $pawn->code,
                 'items' => $pawn->items->pluck('description')->implode(', '),
                 'principal' => $pawn->principal,
                 'principal_balance' => $pawn->principal_balance,
-                'due_date' => $pawn->due_date->toDateString(),
+                'due_date' => $pawn->due_date?->toDateString(),
                 'status_label' => $pawn->status->label(),
                 'status_tone' => $pawn->status->tone(),
             ]),

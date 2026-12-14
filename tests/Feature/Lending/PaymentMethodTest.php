@@ -40,7 +40,7 @@ class PaymentMethodTest extends TestCase
     /** Celular avaluado en 2000, préstamo de 1000 al 10 % → interés de 100 al mes. Deja la caja en 9000. */
     private function pawn(): Pawn
     {
-        return app(PawnService::class)->create(Customer::factory()->create(), [[
+        return app(PawnService::class)->importApproved(Customer::factory()->create(), [[
             'pawn_category_id' => PawnCategory::factory()->create()->id,
             'description' => 'Samsung A54',
             'appraised_value' => '2000',

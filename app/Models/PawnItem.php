@@ -13,7 +13,9 @@ class PawnItem extends Model
     // REGLA DEL SISTEMA: eliminación lógica + quién registró / quién eliminó
     use Auditable;
 
-    protected $fillable = ['pawn_id', 'pawn_category_id', 'description', 'quantity', 'weight_grams', 'karat', 'silver_purity', 'features', 'appraised_value', 'loan_amount', 'monthly_interest_rate', 'photo', 'status'];
+    protected $fillable = ['pawn_id', 'pawn_category_id', 'description', 'quantity', 'weight_grams', 'karat', 'silver_purity', 'features', 'appraised_value', 'loan_amount', 'monthly_interest_rate', 'photo', 'contract_thumbnail', 'status'];
+
+    protected $hidden = ['contract_thumbnail'];
 
     protected function casts(): array
     {

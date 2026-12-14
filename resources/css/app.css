@@ -345,6 +345,7 @@
 /* ===== BOTONES DE ÍCONO (acciones de tablas, barras, etc.) =====
    Uso: <button className="btn-icon btn-icon-danger"><Trash2 /></button>
    Colores: btn-icon-primary (azul) · btn-icon-success (verde) · btn-icon-warning (naranja) · btn-icon-danger (rojo)
+   Documentos: btn-icon-print (verde petróleo) · btn-icon-download (violeta)
    Estilo: cuadro de 32 px con fondo suave, borde y ícono del mismo color; el color dice qué hace el botón
    antes de leerlo. Al pasar el mouse el fondo y el borde se intensifican. */
 .btn-icon {
@@ -402,6 +403,12 @@
 .btn-icon-danger {
     --tone: #d6454f;
 }
+.btn-icon-print {
+    --tone: #0f766e;
+}
+.btn-icon-download {
+    --tone: #6d28b9;
+}
 
 /* En modo oscuro, tonos un poco más claros para que no se pierdan sobre el negro */
 .dark .btn-icon-primary {
@@ -415,6 +422,12 @@
 }
 .dark .btn-icon-danger {
     --tone: #ec6b74;
+}
+.dark .btn-icon-print {
+    --tone: #5eead4;
+}
+.dark .btn-icon-download {
+    --tone: #c4b5fd;
 }
 
 /* ===== MENÚ LATERAL: efectos ===== */
@@ -651,5 +664,51 @@
     /* Si queda uno suelto (ej: un solo filtro), ocupa la fila entera */
     .toolbar-filters > :last-child:nth-child(odd) {
         grid-column: 1 / -1;
+    }
+}
+
+/* En celular, los formularios y diálogos de empeños se operan con el pulgar. */
+@media (width < 48rem) {
+    :is(.pawn-screen, .pawn-dialog) :is(input:not([type='file']), button:not([role='checkbox']), a.rounded-md) {
+        min-height: 2.75rem;
+    }
+
+    :is(.pawn-screen, .pawn-dialog) :is(input:not([type='file']), textarea) {
+        font-size: 1rem;
+        scroll-margin-block: 5rem;
+    }
+
+    .pawn-screen .btn-icon {
+        min-width: 2.75rem;
+    }
+
+    .pawn-heading > div + div > :is(button, a) {
+        flex: 1 1 auto;
+        padding-inline: 0.625rem;
+    }
+
+    .pawn-dialog {
+        top: auto;
+        bottom: 0;
+        width: 100%;
+        max-width: 34rem;
+        max-height: 94dvh;
+        @apply translate-y-0;
+        border-radius: 1rem 1rem 0 0;
+        padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        overscroll-behavior: contain;
+    }
+
+    .pawn-dialog > button:last-child {
+        width: 2.75rem;
+        right: 0.25rem;
+        top: 0.25rem;
+        display: grid;
+        place-items: center;
+    }
+
+    .pawn-dialog [role='radio'] {
+        flex-direction: column;
+        padding-inline: 0.25rem;
     }
 }

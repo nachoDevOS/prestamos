@@ -3,7 +3,7 @@
  */
 import { useStackedLabels } from '@/components/admin/common/data-table';
 import { SUPER_ADMIN } from '@/components/admin/common/role-colors';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { RoleBadge, StatusBadge, UserAvatar } from '@/components/admin/common/user-badges';
 import { SortHeader } from '@/components/admin/users/sort-header';
 import { useCan } from '@/hooks/use-can';
@@ -31,8 +31,6 @@ export function UsersTable({ users, filters, onSort, onEdit, onToggle, onDelete 
     // Permisos: cada botón aparece solo si el rol lo permite
     const can = useCan();
     const iAmSuperAdmin = auth.user.role === SUPER_ADMIN;
-    // ¿Muestro la columna de acciones? Solo si puede hacer al menos una
-    const showActions = can('usuarios.editar') || can('usuarios.eliminar');
     // La cuenta de un Super Admin solo la puede tocar otro Super Admin (igual que UserPolicy en Laravel)
     const isProtected = (user: User) => user.role === SUPER_ADMIN && !iAmSuperAdmin;
     // En celular cada fila se ve como tarjeta (app.css → .table-stack)
@@ -55,7 +53,7 @@ export function UsersTable({ users, filters, onSort, onEdit, onToggle, onDelete 
                         <th className="hidden px-4 py-3 lg:table-cell">
                             <SortHeader label="Registro" column="created_at" filters={filters} onSort={onSort} />
                         </th>
-                        {showActions && <th className="px-4 py-3 text-right">Acciones</th>}
+                        <th className="px-4 py-3 text-right">Acciones</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -92,55 +90,66 @@ export function UsersTable({ users, filters, onSort, onEdit, onToggle, onDelete 
                             <td className="text-muted-foreground num hidden px-4 py-3 whitespace-nowrap lg:table-cell">
                                 {formatDate(user.created_at)}
                             </td>
-                            {showActions && (
-                                <td className="px-4 py-3 text-right">
-                                    <RowActions>
-                                        {can('usuarios.editar') && (
-                                            <>
-                                                <ActionButton
-                                                    icon={Pencil}
-                                                    label="Editar"
-                                                    onClick={() => onEdit(user)}
-                                                    disabled={isProtected(user)}
-                                                    disabledReason="Solo un Super Admin puede modificar esta cuenta"
-                                                />
-                                                <ActionButton
-                                                    icon={Power}
-                                                    label={user.is_active ? 'Desactivar' : 'Activar'}
-                                                    tone={user.is_active ? 'warning' : 'success'}
-                                                    onClick={() => onToggle(user)}
-                                                    disabled={user.id === auth.user.id || isProtected(user)}
-                                                    disabledReason={
-                                                        user.id === auth.user.id
-                                                            ? 'No puedes desactivar tu propia cuenta'
-                                                            : 'Solo un Super Admin puede modificar esta cuenta'
-                                                    }
-                                                />
-                                            </>
-                                        )}
-                                        {can('usuarios.eliminar') && (
+                            <td className="px-4 py-3 text-right">
+                                <RowActions>
+                                    <DetailAction
+                                        label="Ver usuario"
+                                        title={user.name}
+                                        fields={{
+                                            Correo: user.email,
+                                            Rol: user.role,
+                                            Estado: user.is_active ? 'Activo' : 'Inactivo',
+                                            Verificación: user.email_verified_at ? 'Verificado' : 'Sin verificar',
+                                            Registro: formatDate(user.created_at),
+                                            'Último acceso': relativeTime(user.last_login_at),
+                                        }}
+                                    />
+                                    {can('usuarios.editar') && (
+                                        <>
                                             <ActionButton
-                                                icon={Trash2}
-                                                label="Eliminar"
-                                                tone="danger"
-                                                onClick={() => onDelete(user)}
+                                                icon={Pencil}
+                                                tone="warning"
+                                                label="Editar"
+                                                onClick={() => onEdit(user)}
+                                                disabled={isProtected(user)}
+                                                disabledReason="Solo un Super Admin puede modificar esta cuenta"
+                                            />
+                                            <ActionButton
+                                                icon={Power}
+                                                label={user.is_active ? 'Desactivar' : 'Activar'}
+                                                tone={user.is_active ? 'warning' : 'success'}
+                                                onClick={() => onToggle(user)}
                                                 disabled={user.id === auth.user.id || isProtected(user)}
                                                 disabledReason={
                                                     user.id === auth.user.id
-                                                        ? 'No puedes eliminar tu propia cuenta'
+                                                        ? 'No puedes desactivar tu propia cuenta'
                                                         : 'Solo un Super Admin puede modificar esta cuenta'
                                                 }
                                             />
-                                        )}
-                                    </RowActions>
-                                </td>
-                            )}
+                                        </>
+                                    )}
+                                    {can('usuarios.eliminar') && (
+                                        <ActionButton
+                                            icon={Trash2}
+                                            label="Eliminar"
+                                            tone="danger"
+                                            onClick={() => onDelete(user)}
+                                            disabled={user.id === auth.user.id || isProtected(user)}
+                                            disabledReason={
+                                                user.id === auth.user.id
+                                                    ? 'No puedes eliminar tu propia cuenta'
+                                                    : 'Solo un Super Admin puede modificar esta cuenta'
+                                            }
+                                        />
+                                    )}
+                                </RowActions>
+                            </td>
                         </tr>
                     ))}
                     {/* Mensaje cuando ningún usuario coincide con los filtros */}
                     {users.length === 0 && (
                         <tr>
-                            <td colSpan={showActions ? 6 : 5} className="px-4 py-16 text-center" data-empty>
+                            <td colSpan={6} className="px-4 py-16 text-center" data-empty>
                                 <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                                     <div className="bg-muted flex size-12 items-center justify-center rounded-full">
                                         <Search className="text-muted-foreground size-5" />

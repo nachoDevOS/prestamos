@@ -13,6 +13,7 @@ enum PawnStatus: string
 {
     use HasOptions;
 
+    case Pending = 'pending';
     case Active = 'active';
     case Redeemed = 'redeemed';
     case Forfeited = 'forfeited';
@@ -20,15 +21,17 @@ enum PawnStatus: string
     public function label(): string
     {
         return match ($this) {
+            self::Pending => 'Pendiente',
             self::Active => 'Vigente',
             self::Redeemed => 'Rescatado',
-            self::Forfeited => 'Adjudicado',
+            self::Forfeited => 'Pasado a inventario',
         };
     }
 
     public function tone(): string
     {
         return match ($this) {
+            self::Pending => 'amber',
             self::Active => 'blue',
             self::Redeemed => 'green',
             self::Forfeited => 'slate',

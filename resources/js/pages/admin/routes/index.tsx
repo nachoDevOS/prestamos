@@ -2,7 +2,7 @@ import { ConfirmDialog } from '@/components/admin/common/confirm-dialog';
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { Field, Toggle } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { StatusBadge } from '@/components/admin/common/user-badges';
@@ -122,6 +122,17 @@ export default function RoutesIndex({ routes, filters, collectors }: Props) {
                                 </Td>
                                 <Td>
                                     <RowActions>
+                                        <DetailAction
+                                            label="Ver ruta"
+                                            title={row.name}
+                                            fields={{
+                                                Cobrador: row.collector?.name ?? 'Sin asignar',
+                                                Estado: row.is_active ? 'Activa' : 'Inactiva',
+                                                'Préstamos vigentes': row.active_loans_count,
+                                                'Saldo por cobrar': money(toNumber(row.portfolio) - toNumber(row.collected)),
+                                                Descripción: row.description,
+                                            }}
+                                        />
                                         {can('rutas.editar') && (
                                             <ActionButton
                                                 icon={Pencil}

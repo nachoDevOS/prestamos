@@ -15,7 +15,7 @@ class RefreshPawnInterests extends Command
 
     public function handle(PawnInterestSchedule $schedule): int
     {
-        $query = Pawn::without('publicCode')->select('id');
+        $query = Pawn::without('publicCode')->whereNotNull('disbursed_at')->select('id');
         if (! $this->option('history')) {
             $query->where('status', PawnStatus::Active);
         }

@@ -6,7 +6,7 @@
  */
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { DeleteRoleDialog } from '@/components/admin/roles/delete-role-dialog';
 import { Pagination } from '@/components/shared/pagination';
@@ -35,7 +35,6 @@ interface Props {
 export default function RolesIndex({ roles, filters, totalPermissions }: Props) {
     const can = useCan();
     const [deleting, setDeleting] = useState<RoleSummary | null>(null);
-    const showActions = can('roles.editar') || can('roles.eliminar');
     // Cambia los filtros de la URL y Laravel devuelve la página pedida
     const applyFilters = useFilters('admin.roles.index', filters);
 
@@ -73,7 +72,7 @@ export default function RolesIndex({ roles, filters, totalPermissions }: Props) 
                                 <Th>Rol</Th>
                                 <Th>Usuarios</Th>
                                 <Th>Permisos</Th>
-                                {showActions && <Th align="right">Acciones</Th>}
+                                <Th align="right">Acciones</Th>
                             </>
                         }
                     >
@@ -115,39 +114,47 @@ export default function RolesIndex({ roles, filters, totalPermissions }: Props) 
                                             </span>
                                         </div>
                                     </Td>
-                                    {showActions && (
-                                        <Td>
-                                            <RowActions>
-                                                {can('roles.editar') && (
-                                                    <ActionButton
-                                                        icon={Pencil}
-                                                        label="Editar permisos"
-                                                        onClick={() => router.visit(route('admin.roles.edit', role.id))}
-                                                        disabled={role.is_super_admin}
-                                                        disabledReason="El Super Admin siempre tiene todos los permisos"
-                                                    />
-                                                )}
-                                                {can('roles.eliminar') && (
-                                                    <ActionButton
-                                                        icon={Trash2}
-                                                        label="Eliminar"
-                                                        tone="danger"
-                                                        onClick={() => setDeleting(role)}
-                                                        disabled={role.is_super_admin || role.users_count > 0}
-                                                        disabledReason={
-                                                            role.is_super_admin
-                                                                ? 'El Super Admin no se puede eliminar'
-                                                                : 'Tiene usuarios asignados: cámbiales el rol primero'
-                                                        }
-                                                    />
-                                                )}
-                                            </RowActions>
-                                        </Td>
-                                    )}
+                                    <Td>
+                                        <RowActions>
+                                            <DetailAction
+                                                label="Ver rol"
+                                                title={role.name}
+                                                fields={{
+                                                    Usuarios: role.users_count,
+                                                    Permisos: role.permissions_count + ' de ' + totalPermissions,
+                                                    Acceso: role.is_super_admin ? 'Total' : 'Según permisos asignados',
+                                                }}
+                                            />
+                                            {can('roles.editar') && (
+                                                <ActionButton
+                                                    icon={Pencil}
+                                                    tone="warning"
+                                                    label="Editar permisos"
+                                                    onClick={() => router.visit(route('admin.roles.edit', role.id))}
+                                                    disabled={role.is_super_admin}
+                                                    disabledReason="El Super Admin siempre tiene todos los permisos"
+                                                />
+                                            )}
+                                            {can('roles.eliminar') && (
+                                                <ActionButton
+                                                    icon={Trash2}
+                                                    label="Eliminar"
+                                                    tone="danger"
+                                                    onClick={() => setDeleting(role)}
+                                                    disabled={role.is_super_admin || role.users_count > 0}
+                                                    disabledReason={
+                                                        role.is_super_admin
+                                                            ? 'El Super Admin no se puede eliminar'
+                                                            : 'Tiene usuarios asignados: cámbiales el rol primero'
+                                                    }
+                                                />
+                                            )}
+                                        </RowActions>
+                                    </Td>
                                 </tr>
                             );
                         })}
-                        {roles.data.length === 0 && <EmptyRow colSpan={showActions ? 4 : 3} text="No hay roles con esa búsqueda." />}
+                        {roles.data.length === 0 && <EmptyRow colSpan={4} text="No hay roles con esa búsqueda." />}
                     </DataTable>
 
                     <Pagination paginator={roles} itemName="roles" />

@@ -2,6 +2,7 @@ import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-tabl
 import { ErrorsAlert } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { countTotal, DenominationCounter, type Breakdown } from '@/components/admin/lending/denomination-counter';
@@ -99,6 +100,9 @@ export default function CashIndex({ registers, filters, mine, statuses, users, d
                                 <Th align="right">Saldo</Th>
                                 <Th align="right">Diferencia</Th>
                                 <Th>Estado</Th>
+                                <Th align="right" className="w-px">
+                                    Acciones
+                                </Th>
                             </>
                         }
                     >
@@ -137,9 +141,14 @@ export default function CashIndex({ registers, filters, mine, statuses, users, d
                                         {register.status_label}
                                     </ToneBadge>
                                 </Td>
+                                <Td align="right">
+                                    <RowActions>
+                                        <ViewLink label="Ver caja" href={route('admin.cash.show', register.code)} />
+                                    </RowActions>
+                                </Td>
                             </tr>
                         ))}
-                        {registers.data.length === 0 && <EmptyRow colSpan={7} text="No hay cajas." />}
+                        {registers.data.length === 0 && <EmptyRow colSpan={8} text="No hay cajas." />}
                     </DataTable>
                     <Pagination paginator={registers} itemName="cajas" />
                 </div>

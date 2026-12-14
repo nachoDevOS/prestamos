@@ -123,7 +123,7 @@ resources/js/
 │   └── error.tsx            → página de error 403 / 404 / 500 (compartida)
 │
 ├── components/              → 🧩 PIEZAS que se usan para armar las pantallas
-│   ├── ui/                  → piezas básicas: Button, Input, Dialog, Select... (shadcn/ui, no se modifican)
+│   ├── ui/                  → piezas básicas compartidas de shadcn/ui como Button, Input, Dialog y Select
 │   ├── shared/              → piezas propias que usan admin Y público: logo, avisos, paginación,
 │   │                          campo de contraseña, mensaje de error de un campo, enlace
 │   ├── admin/               → 🔒 piezas SOLO del panel
@@ -314,6 +314,19 @@ Listo. Si `npm run dev` está corriendo, el navegador se actualiza solo.
 ---
 
 ## 7. Cómo está hecho "profesional" (y cómo reutilizarlo)
+
+### Cierre de ventanas modales
+
+Usá [DialogContent](resources/js/components/ui/dialog.tsx) para ventanas y [SheetContent](resources/js/components/ui/sheet.tsx) para paneles modales. Ambos conservan el contenido al hacer clic o tocar fuera. Mantené visible la X para poder cerrar desde el celular. Escape, Cancelar y las acciones que completan el flujo siguen disponibles según el estado del formulario. Cada pantalla puede impedir el cierre mientras guarda.
+
+### Acciones de los listados
+
+En `resources/js/components/admin/common/row-actions.tsx`, agrupá los botones con `RowActions` al final de la fila, bajo la cabecera **Acciones**. Seguí el diseño de Empeños con íconos de 16 px en botones de 32 px.
+
+- Usá `ViewLink` para abrir una ficha y `DetailAction` para consultar en una ventana los datos que ya recibió la página. Ambos muestran el ojo azul.
+- Usá `ActionButton` con `tone="warning"` para editar, `success` para activar y `danger` para eliminar. Conservá los permisos, los bloqueos y la confirmación de cada operación.
+- Para los contratos del listado, usá `tone="print"` para imprimir (verde petróleo) y `tone="download"` para descargar el PDF (violeta).
+- Escribí una etiqueta que identifique la acción. Al enlazar a otro módulo, verificá el permiso de destino con `useCan`. Laravel valida el acceso en la ruta.
 
 ### Validación → Form Requests
 Las reglas de un formulario no van en el controlador sino en su propia clase (`app/Http/Requests/`).
@@ -528,6 +541,8 @@ npm run format             # ordena el formato del código (Prettier)
 
 ## 11. Interés mensual de empeños
 
+El plazo comienza el día de la aprobación. Mientras el empeño está pendiente, el formulario muestra una estimación y el cliente todavía no debe intereses. Consultá el [flujo de aprobación](#13-aprobación-de-empeños).
+
 **El día del desembolso fija todos los cortes.** Si ese día falta, se usa el último día de ese mes. En el siguiente mes se recupera el día original.
 
 | Desembolso en 2027 | Corte 1 | Corte 2 | Corte 3 | Corte 4 |
@@ -558,6 +573,36 @@ Si el 28 de febrero paga Bs 100 de interés y Bs 300 de capital, quedan Bs 700. 
 - El vencimiento inicial depende del plazo. Al cobrar se conserva la fecha más lejana entre el vencimiento vigente y el corte siguiente a la cobertura pagada.
 - La gracia permite esperar para adjudicar y el interés sigue corriendo. Si vence el 28 de febrero y hay 15 días de gracia, se puede adjudicar manualmente desde el 16 de marzo. El rescate o la adjudicación detienen la generación.
 
+### Empeños desde el celular
+
+En **Empeños**, buscá por cliente, CI, número, código o prenda. Abrí **Filtros** para cambiar el estado, la categoría o la cantidad por página. Tocá el nombre del cliente en la lista o elegí **Ver** para abrir la ficha.
+
+En un empeño vigente, revisá el total de rescate y la fecha límite arriba. En **Cobros**, tocá el último mes que querés cobrar, revisá el subtotal y elegí **Cobrar interés**. **Prendas** muestra los artículos y sus avalúos. **Detalles** reúne al cliente, el contrato y las condiciones. Al registrar o editar, podés elegir **Agregar otra prenda** debajo de la última.
+
+En las pantallas que usen [TableToolbar](resources/js/components/admin/common/table-toolbar.tsx), pasá `mobileFilterCount` con la cantidad de filtros activos para agruparlos bajo **Filtros** en celular. El valor cero también habilita el botón. Si se omite esta propiedad, se mantiene la barra habitual.
+
+### Cómo cobrar desde la ficha
+
+1. Verificá el cliente y el contrato. Para cobrar necesitás caja abierta y el permiso `empenos.cobrar`.
+2. En **Intereses generados**, marcá el último mes que quiere pagar el cliente. Se incluyen los pendientes anteriores. Al desmarcar un mes también se quitan los siguientes. Revisá el subtotal y la fecha cubierta.
+3. Elegí **Cobrar interés** para cobrar solo lo seleccionado. **Abonar capital o adelantar** abre un cálculo independiente con todos los meses pendientes hasta el máximo de 24 meses con importe por recibo. Si hay más, cobrá en tandas.
+4. Si el cliente retira las prendas, elegí **Rescatar**. El sistema incluye el capital completo y todo el interés que corresponda aunque hayas marcado menos meses. El rescate cierra el contrato y devuelve todas sus prendas juntas.
+5. Revisá el importe y la forma de pago antes de confirmar. Si otra persona ya cobró y cambió la cobertura o el saldo, revisá la ficha actualizada y volvé a seleccionar. Los meses pagados se consultan con su recibo en **Intereses pagados**.
+
+Con Bs 1.000 de saldo y tres meses pendientes de Bs 100, marcar el segundo mes permite cobrar Bs 200 y dejar la prenda en custodia. Si el cliente decide retirarla antes de hacer ese pago, el rescate cuesta Bs 1.300. Si ya pagó los Bs 200, en esa misma fecha el rescate cuesta Bs 1.100.
+
+### Ajustar un interés generado
+
+1. En **Intereses generados**, usá el lápiz del mes pendiente. Se requiere el permiso **Empeños → Ajustar interés** (`empenos.ajustar_interes`). Se puede ajustar un empeño vigente sin abrir caja.
+2. Ingresá el nuevo importe en Bs, con hasta dos decimales y como máximo el interés original. **Condonar** propone Bs 0. **Restaurar original** propone el valor de la primera generación.
+3. Revisá el descuento, escribí un motivo de al menos 15 letras y confirmá. El contador incluye la ñ y las vocales con tilde. Excluye espacios, números y signos. El historial muestra el importe anterior, el nuevo, la fecha y quién lo autorizó. Si otra persona ajustó el mes, cerrá y volvé a abrir el formulario. Si ya se cobró o se cerró el empeño, solo se puede consultar el historial.
+
+Por ejemplo, si dos meses generaron Bs 100 cada uno y el primero baja a Bs 75, quedan Bs 175 de interés. Con Bs 1.000 de capital, el rescate queda en Bs 1.175. El ajuste conserva la tasa, el contrato, los cortes, la cobertura y el vencimiento. Solo el cobro vincula el recibo y mueve caja.
+
+Un mes condonado acompaña al próximo cobro, abono o rescate. No se emiten recibos de Bs 0. Los períodos en cero ya generados quedan fuera del límite de 24 meses con importe. Los adelantos conservan el máximo de 24 y el campo `months_paid` admite hasta 255 períodos por recibo.
+
+Para habilitar la función en otra instalación, ejecutá `php artisan migrate --no-interaction` y `php artisan permissions:sync --no-interaction`. Super Admin ya tiene acceso. Para otros roles existentes, asigná el permiso desde **Roles y permisos**. El historial se guarda en `pawn_interest_adjustments` y el importe vigente en `pawn_interests.interest_amount`.
+
 ### Registro y actualización
 
 [PawnInterestSchedule](app/Services/PawnInterestSchedule.php) guarda en `pawn_interests` una fila por contrato y número de período, con fechas, saldo, tasa e importe. [PawnService](app/Services/PawnService.php) vincula los meses cobrados con su recibo mediante `pawn_payment_id`. Generar un período pendiente no mueve caja.
@@ -571,4 +616,52 @@ php artisan pawns:interests --history --no-interaction
 
 La importación incluye contratos cerrados y conserva los recibos originales. En contratos activos recupera el día original para la cobertura y la renovación. Se puede repetir sin duplicar períodos.
 
-Para actualizar los contratos activos a las 00:01, ejecutá `php artisan schedule:run --no-interaction` cada minuto desde la raíz del proyecto con cron. Se usa la zona horaria de Laravel (`APP_TIMEZONE`). Con UTC el día cambia a las 20:00 en Bolivia. También se completan los períodos al registrar, abrir la ficha, cobrar o adjudicar.
+Para actualizar los contratos activos a las 00:01, ejecutá `php artisan schedule:run --no-interaction` cada minuto desde la raíz del proyecto con cron. Se usa la zona horaria de Laravel (`APP_TIMEZONE`). Con UTC el día cambia a las 20:00 en Bolivia. También se completan los períodos al aprobar, abrir la ficha de un contrato, cobrar o adjudicar.
+
+## 12. Contrato único de empeño
+
+Al aprobar el empeño, el sistema genera un PDF A4 para todo el contrato. Un celular y dos anillos se detallan en el mismo documento. La [plantilla](resources/views/pawns/contract.blade.php) es común a todas las categorías. Incluye cantidad, descripción, características, avalúo, monto prestado y tasa por artículo cuando están registrados. Agrega la foto, los gramos, el quilataje o la ley de plata según los datos disponibles.
+
+- El encabezado usa `APP_NAME`. En **Configuración → Empresa** se completan sucursal, teléfono y dirección. Los campos vacíos se omiten. Los cambios se aplican a las emisiones siguientes.
+- El QR contiene el código de 16 caracteres del empeño. El documento incluye los datos del cliente, el monto, el interés mensual inicial, el plazo, el primer vencimiento y la gracia. Las condiciones resumen los cobros, los abonos, el rescate y la adjudicación.
+- En **Empeños → Acciones**, el ojo azul abre la ficha, la impresora naranja imprime el contrato y el documento rojo descarga el PDF.
+- Desde la ficha, con permiso `empenos.ver`, elegí **Ver contrato**, **Descargar PDF** o **Imprimir**. Seleccioná dos copias y firmá ambas con el cliente. Si el navegador no abre el diálogo de impresión, usá **Ver contrato** e imprimí desde el visor PDF.
+- El archivo conserva el contenido de la emisión. Las firmas se hacen en papel. Para consultar saldos actuales usá la ficha y los recibos. Antes de usar la plantilla para firmar, revisá su texto con asesoría legal local.
+
+El PDF lleva el título «CONTRATO PRIVADO», un emblema financiero con marca de agua y el número debajo del QR. El cuerpo usa Helvetica regular de 11 puntos, párrafos justificados y encabezados en negrita. Las cuatro cláusulas agrupan garantía, desembolso e interés, devolución y conformidad. Al pie figura la fecha de desembolso en palabras. Completá el lugar de firma a mano. El deudor firma a la izquierda y el acreedor a la derecha. El monto se expresa en cifras y en literal con centésimos. Para el literal se usa la extensión PHP `intl` con la configuración regional `es_BO`. Si falta esa extensión, el documento conserva el monto en cifras. Cada prenda se detalla en un bloque sin bordes, con su foto cuando está disponible. La reimpresión conserva el diseño con el que se emitió el PDF.
+
+### Instalación e historial
+
+En otros entornos, instalá las versiones de Composer registradas y verificá que PHP tenga GD. Aplicá las migraciones antes de registrar nuevos empeños.
+
+```bash
+composer install --no-interaction
+php artisan migrate --no-interaction
+php artisan pawns:contracts --no-interaction
+```
+
+El comando completa únicamente los empeños desembolsados sin contrato emitido. Marca el PDF como reconstrucción histórica, calcula el vencimiento original desde el desembolso y usa el capital inicial junto con los datos disponibles al reconstruir. Señala las fotografías históricas inaccesibles. Repetir el comando conserva los archivos emitidos.
+
+[PawnContractService](app/Services/PawnContractService.php) genera el PDF con Dompdf y el QR con BaconQrCode. Al guardar el pendiente se conserva una miniatura de la foto para incluirla en el PDF al aprobar. La tabla auditada `pawn_contracts` almacena una fila por empeño con el PDF en Base64 y su huella SHA-256. El sistema verifica la huella al abrir o descargar. Incluí esta tabla en los respaldos privados de la base. Si falla la emisión al aprobar, se revierte el desembolso y la solicitud sigue pendiente.
+
+## 13. Aprobación de empeños
+
+1. En **Empeños → Nuevo empeño**, elegí el cliente, cargá las prendas y presioná **Guardar como pendiente**. Se asigna el código de 16 caracteres. Podés registrar sin caja. La solicitud no reserva saldo, no suma capital prestado y todavía no tiene contrato ni vencimiento.
+2. Buscá el código o elegí **Pendiente** en el filtro de estado. El lápiz permite corregir el cliente, las prendas, fotos, montos y plazo. La papelera solicita confirmación y aplica borrado lógico a la solicitud, sus prendas y su código. La edición conserva el código y recalcula las condiciones con las categorías del formulario.
+3. Abrí la ficha con el ojo. Revisá cliente, artículos, tasa, plazo y monto propuesto. Elegí **Aprobar e iniciar** y verificá la caja y el importe antes de confirmar **Aprobar y desembolsar**. Se utiliza la caja abierta de quien aprueba. Esperá el mensaje de éxito antes de entregar el efectivo.
+4. El empeño pasa a **Vigente**. El sistema registra quién lo creó, quién lo aprobó y cuándo. Asigna el número definitivo, vincula la caja, registra una sola salida, inicia la custodia y emite el PDF. Desde ese momento ya no permite editar ni eliminar. Los empeños desembolsados antes de la migración conservan los datos originales sin atribuirles una aprobación ficticia.
+
+**Ejemplo.** Una solicitud de Bs 900 registrada el 28 de enero y aprobada el 31 de enero de 2027 por un mes descuenta Bs 900 el 31. El interés comienza el 1 de febrero y el primer corte cae el 28 de febrero. El siguiente corte recupera el 31 de marzo.
+
+**Controles.** Si el saldo es insuficiente, la caja se cerró, cambió la solicitud o ya se aprobó, el sistema rechaza el intento. Revisá los datos actualizados antes de volver a confirmar. El servidor compara la versión del pendiente bajo bloqueo y verifica que cliente y categorías sigan activos. El calendario usa la zona horaria de Laravel.
+
+**Permisos.** Cada acción tiene su permiso independiente. Usá `empenos.ver` para consultar, `empenos.crear` para registrar, `empenos.editar` para corregir, `empenos.eliminar` para archivar y `empenos.aprobar` para desembolsar. Al actualizar otro entorno ejecutá `php artisan migrate --no-interaction` y `php artisan permissions:sync --no-interaction`. La sincronización conserva las asignaciones existentes. Revisalas en **Administración → Roles y permisos**.
+
+## 14. Precio de venta al pasar a inventario
+
+En **Empeños → Para inventario**, abrí la ficha y elegí **Pasar a inventario**. Revisá el contrato y las prendas antes de confirmar. El pase cierra el empeño de forma irreversible y no genera un cobro.
+
+- Con `empenos.adjudicar` podés hacer el pase. Con `inventario.editar` podés cambiar el precio antes de confirmar o después en **Inventario y ventas**.
+- El campo numérico de precio de venta acepta de 1 a 12 cifras, sin signos, separadores ni ceros iniciales. Empieza en Bs 1 y avanza de a Bs 1. El sistema sugiere el avalúo redondeado al boliviano más cercano y conserva el avalúo original. Por ejemplo, para Bs 850,50 sugiere Bs 851. Al editar un precio histórico con centavos, se muestra el valor anterior y se pide un entero nuevo.
+- Una fila con varias unidades ingresa como un solo artículo. Indicá el precio del lote completo. Si enviás precios, deben corresponder a todas las filas de ese empeño, identificadas por su ID.
+- El costo total sigue siendo el capital pendiente y se reparte según los avalúos originales. La estimación bruta resta ese costo de la suma de precios de venta, antes de descuentos. Por ejemplo, con Bs 800 de capital pendiente y Bs 1.150 de precio de venta, la ganancia bruta estimada es Bs 350.

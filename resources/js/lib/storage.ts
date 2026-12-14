@@ -13,6 +13,7 @@ import { usePage } from '@inertiajs/react';
 /** Dirección completa de una ruta guardada. Si ya es una dirección (http… o /…) la deja igual; sin bucket usa /storage. */
 export function storageUrl(path: string | null | undefined, baseUrl: string | null | undefined): string | null {
     if (!path) return null;
+    if (path.startsWith('data:image/jpeg;base64,')) return path;
     if (path.startsWith('http') || path.startsWith('/') || path.startsWith('blob:')) return path;
     const file = path.replace(/^\/+/, '');
     return baseUrl ? `${baseUrl.replace(/\/+$/, '')}/${file}` : `/storage/${file}`;

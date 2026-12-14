@@ -2,6 +2,7 @@ import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-tabl
 import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { DetailAction, RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { UserAvatar } from '@/components/admin/common/user-badges';
 import { Panel, PanelHeader } from '@/components/admin/dashboard/panel';
 import { Pagination } from '@/components/shared/pagination';
@@ -120,13 +121,18 @@ export default function SettlementsIndex({ pending, history, cashRegister }: Pro
                                             <div className="min-w-0">
                                                 <p className="truncate">{p.customer}</p>
                                                 <p className="text-muted-foreground text-xs">
-                                                    <Link href={route('admin.loans.show', p.loan_code)} className="hover:underline">
-                                                        {p.loan}
-                                                    </Link>{' '}
+                                                    {can('prestamos.ver') ? (
+                                                        <Link href={route('admin.loans.show', p.loan_code)} className="hover:underline">
+                                                            {p.loan}
+                                                        </Link>
+                                                    ) : (
+                                                        p.loan
+                                                    )}{' '}
                                                     · {formatDateTime(p.paid_at)} · {p.method_label} · a {distance(p.distance_meters)}
                                                 </p>
                                             </div>
                                             <span className="num shrink-0 font-medium">{money(p.amount)}</span>
+                                            {can('prestamos.ver') && <ViewLink label="Ver préstamo" href={route('admin.loans.show', p.loan_code)} />}
                                         </div>
                                     ))}
                                 </div>
@@ -159,6 +165,9 @@ export default function SettlementsIndex({ pending, history, cashRegister }: Pro
                                 <Th align="right">Entregó</Th>
                                 <Th align="right">Diferencia</Th>
                                 <Th className="hidden md:table-cell">Recibió</Th>
+                                <Th align="right" className="w-px">
+                                    Acciones
+                                </Th>
                             </>
                         }
                     >
@@ -179,9 +188,29 @@ export default function SettlementsIndex({ pending, history, cashRegister }: Pro
                                     <p>{row.received_by}</p>
                                     <p className="text-muted-foreground text-xs">Caja {row.cash_register}</p>
                                 </Td>
+                                <Td align="right">
+                                    <RowActions>
+                                        <DetailAction
+                                            label="Ver rendición"
+                                            title={'Rendición ' + row.number}
+                                            fields={{
+                                                Cobrador: row.collector,
+                                                Fecha: formatDateTime(row.settled_at),
+                                                Caja: row.cash_register,
+                                                Recibió: row.received_by,
+                                                Cobros: row.payments_count,
+                                                'Otros medios': money(row.non_cash_amount),
+                                                'Efectivo esperado': money(row.expected_cash),
+                                                Entregado: money(row.delivered_cash),
+                                                Diferencia: money(row.difference),
+                                                Nota: row.notes,
+                                            }}
+                                        />
+                                    </RowActions>
+                                </Td>
                             </tr>
                         ))}
-                        {history.data.length === 0 && <EmptyRow colSpan={7} text="Todavía no hay rendiciones." />}
+                        {history.data.length === 0 && <EmptyRow colSpan={8} text="Todavía no hay rendiciones." />}
                     </DataTable>
                     <Pagination paginator={history} itemName="rendiciones" />
                 </Panel>

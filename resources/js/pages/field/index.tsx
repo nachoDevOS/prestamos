@@ -10,7 +10,7 @@ import { useStorageUrl } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { type MapPoint } from '@/types/admin/lending';
 import { Head, Link, router } from '@inertiajs/react';
-import { Navigation, Phone, Search } from 'lucide-react';
+import { Eye, Navigation, Phone, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 /*
@@ -183,23 +183,26 @@ export default function FieldIndex({ loans, stats, routes, trackingSeconds, goog
                                         </div>
                                     </Link>
                                     <div className="flex shrink-0 flex-col gap-1.5">
+                                        <Link
+                                            href={route('field.loans.show', loan.code)}
+                                            className="btn-icon btn-icon-primary"
+                                            aria-label="Ver préstamo"
+                                        >
+                                            <Eye />
+                                        </Link>
                                         {point && (
                                             <a
                                                 href={directionsUrl(point.lat, point.lng)}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg"
+                                                className="btn-icon btn-icon-primary"
                                                 aria-label="Cómo llegar"
                                             >
                                                 <Navigation className="size-4" />
                                             </a>
                                         )}
                                         {phone && (
-                                            <a
-                                                href={`tel:+${phone}`}
-                                                className="bg-muted flex size-9 items-center justify-center rounded-lg"
-                                                aria-label="Llamar"
-                                            >
+                                            <a href={`tel:+${phone}`} className="btn-icon btn-icon-success" aria-label="Llamar">
                                                 <Phone className="size-4" />
                                             </a>
                                         )}

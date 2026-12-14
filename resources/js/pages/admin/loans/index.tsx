@@ -1,5 +1,6 @@
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
@@ -130,6 +131,9 @@ export default function LoansIndex({ loans, filters, stats, statuses, routes, pr
                                 <Th align="right">Saldo</Th>
                                 <Th className="hidden lg:table-cell">Avance</Th>
                                 <Th>Estado</Th>
+                                <Th align="right" className="w-px">
+                                    Acciones
+                                </Th>
                             </>
                         }
                     >
@@ -187,10 +191,15 @@ export default function LoansIndex({ loans, filters, stats, statuses, routes, pr
                                         )}
                                     </div>
                                 </Td>
+                                <Td align="right">
+                                    <RowActions>
+                                        <ViewLink label="Ver préstamo" href={route('admin.loans.show', loan.code)} />
+                                    </RowActions>
+                                </Td>
                             </tr>
                         ))}
                         {loans.data.length === 0 && (
-                            <EmptyRow colSpan={7} text={hasFilters ? 'No hay préstamos con esos filtros.' : 'Todavía no hay préstamos.'} />
+                            <EmptyRow colSpan={8} text={hasFilters ? 'No hay préstamos con esos filtros.' : 'Todavía no hay préstamos.'} />
                         )}
                     </DataTable>
 

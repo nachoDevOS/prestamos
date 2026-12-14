@@ -1,5 +1,6 @@
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { StatGrid } from '@/components/admin/common/stat-card';
 import { Panel } from '@/components/admin/dashboard/panel';
 import { Button } from '@/components/ui/button';
@@ -43,7 +44,7 @@ const toneClass: Record<string, string> = {
     red: 'text-rose-700 dark:text-rose-400',
 };
 
-function renderCell(value: unknown, format?: Format): React.ReactNode {
+function renderCell(value: unknown, format?: Format, allowLink = true): React.ReactNode {
     if (value === null || value === undefined || value === '') return '—';
     switch (format) {
         case 'money':
@@ -56,6 +57,7 @@ function renderCell(value: unknown, format?: Format): React.ReactNode {
             return formatDay(String(value));
         case 'link': {
             const link = value as { text: string; href: string };
+            if (!allowLink) return link.text;
             return (
                 <Link href={link.href} className="text-primary font-mono hover:underline">
                     {link.text}
@@ -69,6 +71,9 @@ function renderCell(value: unknown, format?: Format): React.ReactNode {
 
 export default function ReportsIndex({ reports, current, filters, data }: Props) {
     const can = useCan();
+    const linkedColumn = data.columns.find((column) => column.format === 'link');
+    const showActions =
+        linkedColumn && ((linkedColumn.key === 'loan' && can('prestamos.ver')) || (linkedColumn.key === 'pawn' && can('empenos.ver')));
     const [from, setFrom] = useState(filters.from);
     const [to, setTo] = useState(filters.to);
     const report = reports.find((r) => r.id === current) ?? reports[0];
@@ -154,22 +159,45 @@ export default function ReportsIndex({ reports, current, filters, data }: Props)
 
                 <Panel className="overflow-hidden">
                     <DataTable
-                        head={data.columns.map((column) => (
-                            <Th key={column.key} align={['money', 'number', 'percent'].includes(column.format ?? '') ? 'right' : 'left'}>
-                                {column.label}
-                            </Th>
-                        ))}
+                        head={
+                            <>
+                                {data.columns.map((column) => (
+                                    <Th key={column.key} align={['money', 'number', 'percent'].includes(column.format ?? '') ? 'right' : 'left'}>
+                                        {column.label}
+                                    </Th>
+                                ))}
+                                {showActions && (
+                                    <Th align="right" className="w-px">
+                                        Acciones
+                                    </Th>
+                                )}
+                            </>
+                        }
                     >
                         {data.rows.map((row, i) => (
                             <tr key={i}>
                                 {data.columns.map((column) => (
                                     <Td key={column.key} align={['money', 'number', 'percent'].includes(column.format ?? '') ? 'right' : 'left'}>
-                                        {renderCell(row[column.key], column.format)}
+                                        {renderCell(row[column.key], column.format, !!showActions)}
                                     </Td>
                                 ))}
+                                {showActions && (
+                                    <Td align="right">
+                                        <RowActions>
+                                            {!!row[linkedColumn.key] && (
+                                                <ViewLink
+                                                    label={'Ver ' + linkedColumn.label.toLowerCase()}
+                                                    href={(row[linkedColumn.key] as { href: string }).href}
+                                                />
+                                            )}
+                                        </RowActions>
+                                    </Td>
+                                )}
                             </tr>
                         ))}
-                        {data.rows.length === 0 && <EmptyRow colSpan={data.columns.length} text="Sin datos para este reporte." />}
+                        {data.rows.length === 0 && (
+                            <EmptyRow colSpan={data.columns.length + (showActions ? 1 : 0)} text="Sin datos para este reporte." />
+                        )}
                     </DataTable>
                 </Panel>
             </div>

@@ -123,11 +123,11 @@ class LendingSeeder extends Seeder
 
         // Empeños
         Carbon::setTestNow($start->addDays(5)->setTime(15, 0));
-        $pawns->create($customers[22], [[
+        $pawns->importApproved($customers[22], [[
             'pawn_category_id' => $categories['jewelry']->id, 'description' => 'Cadena de oro con dije', 'weight_grams' => 12.5, 'karat' => 18,
             'features' => ['Tipo de joya' => 'Cadena'], 'appraised_value' => 4000,
         ]], ['principal' => 3000, 'term_months' => 1, 'storage_location' => 'Caja fuerte A-1'], $register);
-        $pawns->create($customers[23], [[
+        $pawns->importApproved($customers[23], [[
             'pawn_category_id' => $categories['phones']->id, 'description' => 'Samsung Galaxy A54', 'appraised_value' => 2200,
             'features' => ['Marca' => 'Samsung', 'Modelo' => 'A54', 'IMEI / Serie' => '356789104523871', 'Estado' => 'Bueno'],
         ], [
@@ -135,7 +135,7 @@ class LendingSeeder extends Seeder
             'features' => ['Marca' => 'Lenovo', 'Modelo' => 'M10'],
         ]], ['principal' => 1800, 'term_months' => 1, 'storage_location' => 'Estante B-3'], $register);
         Carbon::setTestNow($start->addDays(12)->setTime(16, 0));
-        $pawns->create($customers[0], [[
+        $pawns->importApproved($customers[0], [[
             'pawn_category_id' => $categories['motorcycles']->id, 'description' => 'Moto Honda XR150', 'appraised_value' => 12000,
             'features' => ['Marca' => 'Honda', 'Modelo' => 'XR150', 'Año' => '2021', 'Placa' => '3456-BTE', 'Custodia (física o solo documentos)' => 'Física'],
         ]], ['principal' => 6000, 'term_months' => 2, 'storage_location' => 'Garaje 2'], $register);

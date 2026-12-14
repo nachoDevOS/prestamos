@@ -12,6 +12,7 @@ import InputError from '@/components/shared/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { money, toNumber } from '@/lib/money';
+import { useStorageUrl } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { type PawnCategoryOption } from '@/types/admin/lending';
 import { Camera, Plus, Trash2, X } from 'lucide-react';
@@ -19,6 +20,9 @@ import { useEffect, useState } from 'react';
 
 /** appraised_value y weight_grams son por unidad. loan_amount es solo de pantalla: se envía la suma como monto del empeño. */
 export type PawnItemForm = {
+    id?: number;
+    existing_photo?: string | null;
+    remove_photo?: boolean;
     pawn_category_id: string;
     description: string;
     quantity: string;
@@ -107,6 +111,7 @@ interface PawnItemRowProps {
 }
 
 export function PawnItemRow({ number, item, category, goldPrices, silverPrices, onChange, onRemove, errorFor }: PawnItemRowProps) {
+    const imageUrl = useStorageUrl();
     const isGold = category?.kind === 'jewelry';
     const isSilver = category?.kind === 'silver';
     // Valor del metal por unidad: peso × precio del gramo según quilataje (oro) o ley (plata)
@@ -144,14 +149,22 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
         onChange({ features: Object.fromEntries(Object.entries(item.features).filter(([key]) => key !== feature)) });
 
     return (
-        <div className={cn('relative grid items-start gap-4 border-b p-4', COLUMNS)}>
+        <div
+            className={cn(
+                'relative grid items-start gap-4 border-b p-4 @max-4xl:grid-cols-[minmax(0,1fr)_6rem] @max-4xl:[&>div]:col-span-2',
+                COLUMNS,
+            )}
+        >
             <span className="text-muted-foreground num hidden pt-1.5 text-sm @4xl:block">{number}</span>
 
             <div className="grid min-w-0 gap-2">
                 <div className="flex items-center gap-2 pr-10 @4xl:pr-0">
                     {category && <KindIcon kind={category.kind} />}
                     <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{category?.name}</p>
+                        <p className="wrap-anywhere text-sm font-semibold">
+                            <span className="@4xl:hidden">{number}. </span>
+                            {category?.name}
+                        </p>
                         <p className="text-muted-foreground text-xs">
                             {toNumber(category?.monthly_interest_rate)}% mensual · recomendado {toNumber(category?.loan_to_value)}%
                         </p>
@@ -183,6 +196,7 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                                 <div className="relative">
                                     <Input
                                         type="number"
+                                        inputMode="decimal"
                                         step="0.01"
                                         min={0}
                                         value={item.weight_grams}
@@ -229,7 +243,7 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                             return (
                                 <div key={feature} className="flex items-center gap-2 text-sm">
                                     <label className="flex min-w-0 flex-1 items-center gap-2">
-                                        <span className="text-muted-foreground w-20 shrink-0 truncate" title={feature}>
+                                        <span className="text-muted-foreground max-md:wrap-anywhere w-20 shrink-0 md:truncate" title={feature}>
                                             {label}
                                         </span>
                                         <input
@@ -243,7 +257,7 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                                     <button
                                         type="button"
                                         onClick={() => removeFeature(feature)}
-                                        className="text-muted-foreground hover:text-destructive shrink-0 rounded p-0.5"
+                                        className="text-muted-foreground hover:text-destructive shrink-0 rounded p-0.5 max-md:grid max-md:size-11 max-md:place-items-center"
                                         aria-label={`Quitar ${label}`}
                                     >
                                         <X className="size-3.5" />
@@ -260,13 +274,23 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                 </div>
             </Cell>
 
-            <Cell label="Foto" error={errorFor('photo')}>
-                <PhotoInput photo={item.photo} onChange={(photo) => onChange({ photo })} />
+            <Cell label="Foto" className="@max-4xl:col-span-1! @max-4xl:row-start-3" error={errorFor('photo')}>
+                <PhotoInput
+                    photo={item.photo}
+                    existing={item.remove_photo ? null : imageUrl(item.existing_photo)}
+                    onChange={(photo) => onChange({ photo, remove_photo: false })}
+                />
+                {(item.photo || (item.existing_photo && !item.remove_photo)) && (
+                    <button type="button" className="text-destructive text-xs" onClick={() => onChange({ photo: null, remove_photo: true })}>
+                        Quitar foto
+                    </button>
+                )}
             </Cell>
 
             <Cell label="Avalúo por unidad (Bs)" required error={errorFor('appraised_value')}>
                 <Input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0}
                     value={item.appraised_value}
@@ -288,9 +312,10 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                 )}
             </Cell>
 
-            <Cell label="Cantidad" error={errorFor('quantity')}>
+            <Cell label="Cantidad" className="@max-4xl:col-span-1! @max-4xl:row-start-3" error={errorFor('quantity')}>
                 <Input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     value={item.quantity}
                     onChange={(e) => changeValue({ quantity: e.target.value })}
@@ -302,6 +327,7 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
             <Cell label="A prestar (Bs)" required error={loanProblem ? undefined : errorFor('loan_amount')}>
                 <Input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0.01}
                     max={appraised || undefined}
@@ -322,7 +348,10 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                             <button
                                 type="button"
                                 onClick={() => onChange({ loan_amount: recommended.toFixed(2) })}
-                                className={cn('text-left hover:underline', loan > recommended && 'text-amber-700 dark:text-amber-400')}
+                                className={cn(
+                                    'max-md:text-primary text-left hover:underline max-md:font-medium',
+                                    loan > recommended && 'text-amber-700 dark:text-amber-400',
+                                )}
                                 title="Usar el monto recomendado"
                             >
                                 Recomendado {money(recommended)}
@@ -338,7 +367,7 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
                 variant="ghost"
                 size="icon"
                 onClick={onRemove}
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive absolute top-3 right-3 size-8 @4xl:static"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive absolute top-3 right-3 size-8 max-md:size-11 @4xl:static"
                 aria-label={`Quitar prenda ${number}`}
             >
                 <Trash2 />
@@ -348,9 +377,21 @@ export function PawnItemRow({ number, item, category, goldPrices, silverPrices, 
 }
 
 /** Celda: la etiqueta solo se ve en celular (en pantalla ancha está en el título de la tabla). */
-function Cell({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+function Cell({
+    label,
+    required,
+    error,
+    children,
+    className,
+}: {
+    label: string;
+    className?: string;
+    required?: boolean;
+    error?: string;
+    children: React.ReactNode;
+}) {
     return (
-        <div className="grid min-w-0 content-start gap-1.5">
+        <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
             <span className="text-sm font-medium @4xl:hidden">
                 {label} {required && <RequiredMark />}
             </span>
@@ -404,7 +445,7 @@ function AddFeature({ onAdd }: { onAdd: (name: string) => void }) {
 }
 
 /** Cuadro para tomar o elegir la foto, con vista previa. */
-function PhotoInput({ photo, onChange }: { photo: File | null; onChange: (photo: File | null) => void }) {
+function PhotoInput({ photo, existing, onChange }: { existing: string | null; photo: File | null; onChange: (photo: File | null) => void }) {
     const [preview, setPreview] = useState<string | null>(null);
 
     useEffect(() => {
@@ -419,9 +460,9 @@ function PhotoInput({ photo, onChange }: { photo: File | null; onChange: (photo:
     }, [photo]);
 
     return (
-        <label className="hover:bg-muted text-muted-foreground focus-within:ring-ring/40 flex size-18 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed text-xs focus-within:ring-2">
-            {preview ? (
-                <img src={preview} alt="Foto de la prenda" className="size-full object-cover" />
+        <label className="hover:bg-muted text-muted-foreground focus-within:ring-ring/40 flex size-18 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed text-xs focus-within:ring-2 max-md:w-full max-md:flex-row">
+            {preview || existing ? (
+                <img src={preview ?? existing ?? undefined} alt="Foto de la prenda" className="size-full object-cover" />
             ) : (
                 <>
                     <Camera className="size-4" />

@@ -213,3 +213,11 @@ Before relying on a package's API, confirm its installed version:
 
 - Seguí la [regla de cortes mensuales](GUIA.md#11-interés-mensual-de-empeños). Calculá cada corte con `PawnInterestSchedule` desde el desembolso original. Ajustá solo el mes al que le faltan días.
 - Conservá un período por empeño y número de mes. Solo el cobro vincula el recibo y mueve caja. Verificá los días 29, 30 y 31, febrero bisiesto y la equivalencia entre pagos juntos y separados.
+
+## Contratos de empeño
+
+- Conservá una [plantilla única](GUIA.md#12-contrato-único-de-empeño) para todas las categorías. El encabezado usa `APP_NAME`. Emití un solo PDF por empeño en la transacción de aprobación y conservá el archivo al reimprimir, cobrar o modificar datos. Identificá las reconstrucciones históricas.
+
+## Empeños pendientes
+
+- Seguí el [flujo de aprobación](GUIA.md#13-aprobación-de-empeños). Al registrar se genera el código. Solo el pendiente se edita o elimina lógicamente. Al aprobar, verificá la versión y la caja bajo bloqueo y registrá el desembolso, la custodia y el contrato en una transacción. Excluí los pendientes de intereses y reconstrucciones históricas.

@@ -113,10 +113,10 @@ export function CommandMenu() {
             </button>
 
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:hidden">
+                <DialogContent className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:-m-2 [&>button:last-child]:p-2">
                     <DialogTitle className="sr-only">Buscador</DialogTitle>
                     <DialogDescription className="sr-only">Escribe para ir a una pantalla o buscar usuarios</DialogDescription>
-                    <div className="flex items-center gap-2 border-b px-4">
+                    <div className="flex items-center gap-2 border-b pr-12 pl-4">
                         <Search className="text-muted-foreground size-4 shrink-0" />
                         <input
                             autoFocus
@@ -124,9 +124,8 @@ export function CommandMenu() {
                             onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={onInputKey}
                             placeholder="Ir a una pantalla o buscar usuarios…"
-                            className="placeholder:text-muted-foreground h-12 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none"
+                            className="placeholder:text-muted-foreground h-12 min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none"
                         />
-                        <kbd className="text-muted-foreground rounded border px-1.5 text-[11px] font-medium">Esc</kbd>
                     </div>
                     <div ref={listRef} className="max-h-80 overflow-y-auto p-2">
                         {results.length === 0 && (

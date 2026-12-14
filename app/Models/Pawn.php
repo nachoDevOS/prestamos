@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Empeño: préstamo con garantía de prendas. Interés mensual sobre el capital pendiente.
@@ -25,12 +26,14 @@ class Pawn extends Model
     protected $fillable = [
         'number', 'customer_id', 'status', 'appraised_total', 'principal', 'principal_balance', 'monthly_interest_rate',
         'term_months', 'grace_days', 'disbursed_at', 'due_date', 'interest_paid_until', 'storage_location', 'notes',
-        'disbursement_cash_register_id', 'redeemed_at', 'forfeited_at',
+        'approved_by', 'approved_at', 'draft_version', 'disbursement_cash_register_id', 'redeemed_at', 'forfeited_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'approved_at' => 'datetime',
+            'draft_version' => 'integer',
             'status' => PawnStatus::class,
             'appraised_total' => 'decimal:2',
             'principal' => 'decimal:2',
@@ -44,6 +47,16 @@ class Pawn extends Model
             'redeemed_at' => 'datetime',
             'forfeited_at' => 'datetime',
         ];
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by')->withTrashed();
+    }
+
+    public function contract(): HasOne
+    {
+        return $this->hasOne(PawnContract::class);
     }
 
     public function interests(): HasMany
@@ -92,7 +105,8 @@ class Pawn extends Model
 
         $term = trim($search);
         $query->where(fn (Builder $q) => $q
-            ->where('number', 'like', "%{$term}%")
+            ->whereHas('publicCode', fn (Builder $code) => $code->where('code', $term))
+            ->orWhere('number', 'like', "%{$term}%")
             ->orWhereHas('customer', fn (Builder $c) => $c->search($search))
             ->orWhereHas('items', fn (Builder $i) => $i->where('description', 'like', "%{$term}%")));
     }

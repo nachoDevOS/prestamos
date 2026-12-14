@@ -1,4 +1,4 @@
-import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/errors-alert';
+import { ErrorsAlert } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
@@ -18,49 +18,55 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import AdminLayout from '@/layouts/admin/admin-layout';
 import { money, sumMoney, toNumber } from '@/lib/money';
-import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { type OpenCashRegister, type PawnCategoryOption } from '@/types/admin/lending';
-import { Head, useForm } from '@inertiajs/react';
-import { Calculator, Gem, LoaderCircle, Package, UserRound } from 'lucide-react';
+import { type PawnCategoryOption } from '@/types/admin/lending';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { ArrowLeft, Calculator, Gem, LoaderCircle, Package, UserRound } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
-
-/*
- * PÁGINA: Nuevo empeño  (ruta /admin/pawns/create, permiso empenos.crear)
- * Props: PawnController@create. Se guarda con PawnController@store (sale efectivo de la caja del usuario).
- */
-
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Empeños', href: '/admin/pawns' },
-    { title: 'Nuevo empeño', href: '/admin/pawns/create' },
-];
 
 interface Props {
     categories: PawnCategoryOption[];
     goldPrices: Record<string, string | number | null>;
     silverPrices: Record<string, string | number | null>;
-    cashRegister: OpenCashRegister;
+    draft: {
+        code: string;
+        draft_version: number;
+        customer: PickedCustomer;
+        items: PawnItemForm[];
+        term_months: number;
+        storage_location: string | null;
+        notes: string | null;
+    } | null;
 }
 
-export default function PawnCreate({ categories, goldPrices, silverPrices, cashRegister }: Props) {
-    const [customer, setCustomer] = useState<PickedCustomer | null>(null);
-    // Hoy en la hora local (no UTC): valor inicial y tope de la fecha del préstamo
-    const today = new Date().toLocaleDateString('en-CA');
+export default function PawnCreate({ categories, goldPrices, silverPrices, draft }: Props) {
+    const [customer, setCustomer] = useState<PickedCustomer | null>(draft?.customer ?? null);
+    const title = draft ? 'Editar empeño pendiente' : 'Nuevo empeño';
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Empeños', href: route('admin.pawns.index') },
+        { title, href: draft ? route('admin.pawns.edit', draft.code) : route('admin.pawns.create') },
+    ];
 
     const { data, setData, post, transform, processing, errors } = useForm<{
         customer: string;
         term_months: string;
-        disbursed_at: string;
         storage_location: string;
         notes: string;
         items: PawnItemForm[];
     }>({
-        customer: '',
-        term_months: '1',
-        disbursed_at: today,
-        storage_location: '',
-        notes: '',
-        items: [],
+        customer: draft?.customer.code ?? '',
+        term_months: String(draft?.term_months ?? 1),
+        storage_location: draft?.storage_location ?? '',
+        notes: draft?.notes ?? '',
+        items:
+            draft?.items.map((item) => ({
+                ...item,
+                photo: null,
+                features: {
+                    ...Object.fromEntries((categories.find((c) => String(c.id) === item.pawn_category_id)?.features ?? []).map((name) => [name, ''])),
+                    ...item.features,
+                },
+            })) ?? [],
     });
 
     const categoryOf = (item: PawnItemForm) => categories.find((c) => String(c.id) === item.pawn_category_id);
@@ -74,7 +80,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
     const totals = data.items.map((item) => pawnItemTotals(item, categoryOf(item)));
     const appraised = sumMoney(totals.map((t) => t.appraised));
     const recommended = sumMoney(totals.map((t) => t.recommended));
-    // Monto a entregar: la suma de lo que se presta por cada prenda
+    // Monto propuesto: la suma de lo que se presta por cada prenda
     const principal = sumMoney(data.items.map((item) => item.loan_amount));
     // Cada prenda: más de 0 y no más que su avalúo
     const invalidLoan = data.items.some((item, i) => toNumber(item.loan_amount) <= 0 || toNumber(item.loan_amount) > totals[i].appraised);
@@ -98,36 +104,51 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
 
     const errorFor = (index: number, field: string) => (errors as Record<string, string>)[`items.${index}.${field}`];
 
-    // Errores del servidor que no tienen un campo en pantalla (caja sin saldo, caja cerrada…): se muestran junto al botón
-    const SHOWN_ERRORS = ['customer', 'disbursed_at', 'term_months', 'storage_location', 'notes', 'items', 'principal'];
+    // Errores del servidor que no tienen un campo en pantalla: se muestran junto al botón
+    const SHOWN_ERRORS = ['customer', 'term_months', 'storage_location', 'notes', 'items', 'principal'];
     const ITEM_ERRORS = /^items\.\d+\.(description|pawn_category_id|weight_grams|karat|silver_purity|photo|appraised_value|quantity|loan_amount)$/;
     const otherErrors = Object.entries(errors as Record<string, string>)
         .filter(([key]) => !SHOWN_ERRORS.includes(key) && !ITEM_ERRORS.test(key))
         .map(([, message]) => message);
 
-    // Saldo de la caja: el dinero del empeño sale de ahí
-    const cashBalance = cashRegister?.balance !== undefined ? toNumber(cashRegister.balance) : null;
-    const notEnoughCash = cashBalance !== null && principal > cashBalance;
-
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        transform((form) => ({ ...form, principal: principal.toFixed(2), items: form.items.map(pawnItemPayload) }) as unknown as typeof form);
-        post(route('admin.pawns.store'), { forceFormData: true });
+        transform((form) => ({
+            ...form,
+            ...(draft ? { _method: 'put', draft_version: draft.draft_version } : {}),
+            principal: principal.toFixed(2),
+            items: form.items.map((item) => ({ ...pawnItemPayload(item), existing_photo: undefined })),
+        }));
+        post(draft ? route('admin.pawns.update', draft.code) : route('admin.pawns.store'), { forceFormData: true });
     };
 
     return (
         <AdminLayout breadcrumbs={breadcrumbs}>
-            <Head title="Nuevo empeño" />
-            <form onSubmit={submit} className="flex w-full flex-1 flex-col gap-4 p-3 md:p-4">
-                <PageHeader icon={Gem} title="Nuevo empeño" />
+            <Head title={title} />
+            <form onSubmit={submit} className="pawn-screen flex w-full min-w-0 flex-1 flex-col gap-3 p-3 md:gap-4 md:p-4">
+                <PageHeader
+                    icon={Gem}
+                    title={
+                        <span className="flex items-center gap-1">
+                            <Link
+                                href={route('admin.pawns.index')}
+                                aria-label="Volver a empeños"
+                                className="-my-2 -ml-2 grid size-11 shrink-0 place-items-center rounded-md md:hidden"
+                            >
+                                <ArrowLeft className="size-5" />
+                            </Link>
+                            {title}
+                        </span>
+                    }
+                    description="Se guarda como pendiente. La fecha de inicio, el contrato y la salida de caja se generan al aprobar."
+                />
 
-                {!cashRegister && <NoCashRegisterNotice action="entregar el dinero del empeño" />}
                 <ErrorsAlert />
 
                 <Panel>
                     <PanelHeader icon={UserRound} title="Datos generales" />
-                    <div className="grid gap-3 p-4 md:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_10rem_7rem_16rem]">
-                        <Field label="Cliente" required htmlFor="customer" error={errors.customer} className="md:col-span-3 xl:col-span-1">
+                    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 p-4 md:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_7rem_16rem]">
+                        <Field label="Cliente" required htmlFor="customer" error={errors.customer} className="col-span-2 md:col-span-3 xl:col-span-1">
                             <CustomerPicker
                                 id="customer"
                                 compact
@@ -138,24 +159,10 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                                 }}
                             />
                         </Field>
-                        <Field
-                            label="Fecha del préstamo"
-                            required
-                            htmlFor="disbursed_at"
-                            error={errors.disbursed_at}
-                            hint={data.disbursed_at && data.disbursed_at < today ? 'Fecha pasada: el interés corre desde ese día.' : undefined}
-                        >
-                            <Input
-                                id="disbursed_at"
-                                type="date"
-                                max={today}
-                                value={data.disbursed_at}
-                                onChange={(e) => setData('disbursed_at', e.target.value)}
-                            />
-                        </Field>
                         <Field label="Plazo (meses)" required htmlFor="term_months" error={errors.term_months}>
                             <Input
                                 id="term_months"
+                                inputMode="numeric"
                                 type="number"
                                 min={1}
                                 max={24}
@@ -164,7 +171,16 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                                 className="num"
                             />
                         </Field>
-                        <Field label="Ubicación en bóveda" htmlFor="storage_location" error={errors.storage_location}>
+                        <Field
+                            label={
+                                <>
+                                    <span className="md:hidden">Bóveda</span>
+                                    <span className="hidden md:inline">Ubicación en bóveda</span>
+                                </>
+                            }
+                            htmlFor="storage_location"
+                            error={errors.storage_location}
+                        >
                             <Input
                                 id="storage_location"
                                 value={data.storage_location}
@@ -199,7 +215,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                             <PawnItemsHeader />
                             {data.items.map((item, index) => (
                                 <PawnItemRow
-                                    key={index}
+                                    key={item.id ?? 'new-' + index}
                                     number={index + 1}
                                     item={item}
                                     category={categoryOf(item)}
@@ -217,9 +233,22 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                             ))}
                         </div>
                     )}
-                    <div className="flex flex-wrap justify-end gap-x-8 gap-y-1 px-4 py-2.5 text-sm">
+                    {data.items.length > 0 && (
+                        <div className="px-4 pt-3 md:hidden">
+                            <SimpleSelect
+                                options={categories}
+                                value=""
+                                onChange={addItem}
+                                placeholder="+ Agregar otra prenda"
+                                className="text-primary"
+                            />
+                        </div>
+                    )}
+                    <div className="flex flex-wrap justify-end gap-x-8 gap-y-1 px-4 py-2.5 text-sm max-md:grid max-md:grid-cols-1 max-md:[&>p]:flex max-md:[&>p]:justify-between max-md:[&>p]:gap-3">
                         <p>
-                            <span className="text-muted-foreground">Avalúo total (máximo a prestar)</span>{' '}
+                            <span className="text-muted-foreground">
+                                Avalúo total<span className="hidden md:inline"> (máximo a prestar)</span>
+                            </span>{' '}
                             <span className="num font-semibold">{money(appraised)}</span>
                         </p>
                         <p>
@@ -229,7 +258,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                     </div>
                 </Panel>
 
-                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
                     <Panel className="p-4">
                         <Field label="Observaciones (opcional)" htmlFor="notes" error={errors.notes}>
                             <Textarea id="notes" rows={3} value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
@@ -240,11 +269,11 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                         <PanelHeader icon={Calculator} title="Préstamo" />
                         <div className="grid gap-3 p-4">
                             <div>
-                                <p className="text-muted-foreground text-sm">Monto a entregar</p>
+                                <p className="text-muted-foreground text-sm">Monto propuesto</p>
                                 <p className="num text-2xl font-bold">{money(principal)}</p>
                                 <InputError message={(errors as Record<string, string>).principal} />
                             </div>
-                            <dl className="grid gap-1.5 text-sm">
+                            <dl className="grid gap-1.5 text-sm max-md:[&>div]:flex-wrap max-md:[&>div]:gap-x-1">
                                 <div className="flex justify-between">
                                     <dt className="text-muted-foreground">
                                         Interés mensual ({rate.toLocaleString('es-BO', { maximumFractionDigits: 2 })}%)
@@ -275,13 +304,6 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                                     <dd className="num text-lg font-bold">{money(sumMoney([principal, totalInterest]))}</dd>
                                 </div>
                             </dl>
-                            {cashRegister && cashBalance !== null && (
-                                <p className={cn('text-xs', notEnoughCash ? 'text-destructive font-medium' : 'text-muted-foreground')}>
-                                    {notEnoughCash
-                                        ? `Saldo insuficiente en caja ${cashRegister.number}: hay ${money(cashBalance)} y se necesitan ${money(principal)}.`
-                                        : `Sale de caja ${cashRegister.number} · saldo ${money(cashBalance)}`}
-                                </p>
-                            )}
                             {otherErrors.map((message) => (
                                 <InputError key={message} message={message} />
                             ))}
@@ -289,10 +311,10 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, cashR
                                 type="submit"
                                 size="lg"
                                 className="btn-brand w-full"
-                                disabled={processing || !customer || !cashRegister || principal < 1 || invalidLoan || notEnoughCash}
+                                disabled={processing || !customer || principal < 1 || invalidLoan}
                             >
                                 {processing && <LoaderCircle className="animate-spin" />}
-                                Registrar y entregar {money(principal)}
+                                {draft ? 'Guardar cambios' : 'Guardar como pendiente'}
                             </Button>
                         </div>
                     </Panel>

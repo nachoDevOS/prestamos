@@ -255,7 +255,10 @@ class ReportController extends Controller
 
     private function pawns(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $pawns = Pawn::where('status', PawnStatus::Active)->with(['customer', 'items.category:id,name'])->orderBy('due_date')->get();
+        $pawns = Pawn::where('status', PawnStatus::Active)->with([
+            'interests' => fn ($query) => $query->whereNull('pawn_payment_id'),
+            'customer', 'items.category:id,name',
+        ])->orderBy('due_date')->get();
         $service = app(PawnService::class);
         $rows = $pawns->map(function (Pawn $pawn) use ($service) {
             $statement = $service->statement($pawn);
@@ -268,7 +271,7 @@ class ReportController extends Controller
                 'balance' => $pawn->principal_balance,
                 'interest_due' => $statement['interest_due'],
                 'due_date' => $pawn->due_date->toDateString(),
-                'state' => $statement['is_expired'] ? 'Para adjudicar' : ($statement['days_overdue'] > 0 ? "Vencido hace {$statement['days_overdue']} días" : 'Al día'),
+                'state' => $statement['is_expired'] ? 'Para inventario' : ($statement['days_overdue'] > 0 ? "Vencido hace {$statement['days_overdue']} días" : 'Al día'),
             ];
         });
 
@@ -277,7 +280,7 @@ class ReportController extends Controller
                 ['label' => 'Empeños vigentes', 'value' => (string) $pawns->count()],
                 ['label' => 'Capital prestado', 'value' => Money::format($pawns->sum(fn (Pawn $p) => Money::cents($p->principal_balance))), 'tone' => 'blue'],
                 ['label' => 'Interés cobrado (rango)', 'value' => Money::format(Money::cents(PawnPayment::whereBetween('paid_at', [$from, $to])->sum('interest_amount'))), 'tone' => 'green'],
-                ['label' => 'Para adjudicar', 'value' => (string) Pawn::expired()->count(), 'tone' => 'red'],
+                ['label' => 'Para inventario', 'value' => (string) Pawn::expired()->count(), 'tone' => 'red'],
             ],
             'columns' => [
                 ['key' => 'pawn', 'label' => 'Empeño', 'format' => 'link'],

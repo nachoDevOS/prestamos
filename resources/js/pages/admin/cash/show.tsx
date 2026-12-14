@@ -2,6 +2,7 @@ import { DataTable, Detail, EmptyRow, Td, Th } from '@/components/admin/common/d
 import { ErrorsAlert } from '@/components/admin/common/errors-alert';
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
+import { DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
@@ -176,6 +177,9 @@ export default function CashShow({ register, movements, totals, manualTypes, exp
                                     <Th>Concepto</Th>
                                     <Th align="right">Monto</Th>
                                     <Th className="hidden xl:table-cell">Usuario</Th>
+                                    <Th align="right" className="w-px">
+                                        Acciones
+                                    </Th>
                                 </>
                             }
                         >
@@ -203,9 +207,25 @@ export default function CashShow({ register, movements, totals, manualTypes, exp
                                         {movement.direction === 'in' ? '+' : '−'} {money(movement.amount)}
                                     </Td>
                                     <Td className="text-muted-foreground hidden xl:table-cell">{movement.user}</Td>
+                                    <Td align="right">
+                                        <RowActions>
+                                            <DetailAction
+                                                label="Ver movimiento"
+                                                title={movement.type_label}
+                                                fields={{
+                                                    Fecha: formatDateTime(movement.occurred_at),
+                                                    Usuario: movement.user,
+                                                    Monto: (movement.direction === 'in' ? '+' : '−') + money(movement.amount),
+                                                    Método: movement.method_label,
+                                                    Categoría: movement.category,
+                                                    Concepto: movement.concept,
+                                                }}
+                                            />
+                                        </RowActions>
+                                    </Td>
                                 </tr>
                             ))}
-                            {movements.length === 0 && <EmptyRow colSpan={5} text="Sin movimientos." />}
+                            {movements.length === 0 && <EmptyRow colSpan={6} text="Sin movimientos." />}
                         </DataTable>
                     </Panel>
                 </div>

@@ -178,14 +178,15 @@ export interface Quote {
 
 export interface PawnRow {
     code: string;
-    number: string;
+    number: string | null;
+    draft_version: number;
     customer: CustomerBrief | null;
     items_summary: string;
     categories: string[];
     principal: string;
     principal_balance: string;
     appraised_total: string;
-    due_date: string;
+    due_date: string | null;
     status: string;
     status_label: string;
     status_tone: BadgeTone;
@@ -197,6 +198,7 @@ export interface PawnRow {
 }
 
 export interface PawnStatement {
+    payment_month_limit: number;
     months_due: number;
     monthly_interest: string;
     interest_due: string;
@@ -204,7 +206,7 @@ export interface PawnStatement {
     redemption_amount: string;
     is_expired: boolean;
     days_overdue: number;
-    forfeitable_on: string;
+    forfeitable_on: string | null;
 }
 
 export interface PawnCategoryOption {
@@ -235,6 +237,7 @@ export interface Receipt {
 /** Datos de la empresa (Configuración). */
 export interface CompanySettings {
     company_name: string;
+    company_branch?: string | null;
     company_phone: string | null;
     company_address: string | null;
     receipt_footer: string | null;

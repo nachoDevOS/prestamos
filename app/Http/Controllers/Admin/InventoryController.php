@@ -11,6 +11,7 @@ use App\Services\CashRegisterService;
 use App\Services\SaleService;
 use App\Support\Money;
 use App\Support\PaymentSplit;
+use App\Support\SalePrice;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,7 +65,7 @@ class InventoryController extends Controller
 
     public function update(Request $request, InventoryItem $inventoryItem): RedirectResponse
     {
-        $data = $request->validate(['sale_price' => ['required', 'numeric', 'min:1']], [], ['sale_price' => 'precio de venta']);
+        $data = $request->validate(['sale_price' => ['required', new SalePrice]], [], ['sale_price' => 'precio de venta']);
         $inventoryItem->update(['sale_price' => Money::amount(Money::cents($data['sale_price']))]);
 
         return back()->with('success', 'Precio actualizado.');

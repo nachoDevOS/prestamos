@@ -11,7 +11,21 @@ import { formatDateTime, formatDay, greeting } from '@/lib/format';
 import { money, moneyShort, sumMoney } from '@/lib/money';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { AlertTriangle, ArrowRight, Banknote, Bike, ClipboardCheck, Gem, HandCoins, LayoutGrid, Plus, TrendingUp, Vault, Wallet } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowRight,
+    Banknote,
+    Bike,
+    ClipboardCheck,
+    Eye,
+    Gem,
+    HandCoins,
+    LayoutGrid,
+    Plus,
+    TrendingUp,
+    Vault,
+    Wallet,
+} from 'lucide-react';
 
 /*
  * PÁGINA: Dashboard  (ruta /dashboard)
@@ -148,19 +162,21 @@ export default function Dashboard({ stats, daily, pending, overdue, pawnsDue, ca
                             icon={AlertTriangle}
                             title="Más atrasados"
                             aside={
-                                <Link
-                                    href={route('admin.loans.index', { status: 'overdue' })}
-                                    className="text-primary text-xs font-medium hover:underline"
-                                >
-                                    Ver todos
-                                </Link>
+                                can('prestamos.ver') && (
+                                    <Link
+                                        href={route('admin.loans.index', { status: 'overdue' })}
+                                        className="text-primary text-xs font-medium hover:underline"
+                                    >
+                                        Ver todos
+                                    </Link>
+                                )
                             }
                         />
                         <ListRows
                             empty="Nadie en mora. ¡Bien!"
                             rows={overdue.map((loan) => ({
                                 key: loan.code,
-                                href: route('admin.loans.show', loan.code),
+                                href: can('prestamos.ver') ? route('admin.loans.show', loan.code) : null,
                                 title: loan.customer,
                                 subtitle: loan.route ? <RouteTag name={loan.route.name} color={loan.route.color} /> : loan.number,
                                 value: money(loan.balance),
@@ -174,19 +190,21 @@ export default function Dashboard({ stats, daily, pending, overdue, pawnsDue, ca
                             icon={ClipboardCheck}
                             title="Por aprobar / desembolsar"
                             aside={
-                                <Link
-                                    href={route('admin.loans.index', { status: 'requested' })}
-                                    className="text-primary text-xs font-medium hover:underline"
-                                >
-                                    Ver todos
-                                </Link>
+                                can('prestamos.ver') && (
+                                    <Link
+                                        href={route('admin.loans.index', { status: 'requested' })}
+                                        className="text-primary text-xs font-medium hover:underline"
+                                    >
+                                        Ver todos
+                                    </Link>
+                                )
                             }
                         />
                         <ListRows
                             empty="No hay solicitudes pendientes."
                             rows={pending.map((loan) => ({
                                 key: loan.code,
-                                href: route('admin.loans.show', loan.code),
+                                href: can('prestamos.ver') ? route('admin.loans.show', loan.code) : null,
                                 title: loan.customer,
                                 subtitle: loan.number,
                                 value: money(loan.principal),
@@ -200,19 +218,21 @@ export default function Dashboard({ stats, daily, pending, overdue, pawnsDue, ca
                             icon={HandCoins}
                             title="Empeños por vencer"
                             aside={
-                                <Link
-                                    href={route('admin.pawns.index', { status: 'due_soon' })}
-                                    className="text-primary text-xs font-medium hover:underline"
-                                >
-                                    Ver todos
-                                </Link>
+                                can('empenos.ver') && (
+                                    <Link
+                                        href={route('admin.pawns.index', { status: 'due_soon' })}
+                                        className="text-primary text-xs font-medium hover:underline"
+                                    >
+                                        Ver todos
+                                    </Link>
+                                )
                             }
                         />
                         <ListRows
                             empty="Ningún empeño vence esta semana."
                             rows={pawnsDue.map((pawn) => ({
                                 key: pawn.code,
-                                href: route('admin.pawns.show', pawn.code),
+                                href: can('empenos.ver') ? route('admin.pawns.show', pawn.code) : null,
                                 title: pawn.customer,
                                 subtitle: `${pawn.number} · vence ${formatDay(pawn.due_date)}`,
                                 value: money(pawn.principal_balance),
@@ -229,25 +249,41 @@ function ListRows({
     rows,
     empty,
 }: {
-    rows: { key: string; href: string; title: string; subtitle: React.ReactNode; value: string; badge?: React.ReactNode }[];
+    rows: { key: string; href: string | null; title: string; subtitle: React.ReactNode; value: string; badge?: React.ReactNode }[];
     empty: string;
 }) {
     if (rows.length === 0) return <p className="text-muted-foreground p-6 text-center text-sm">{empty}</p>;
 
     return (
         <div className="divide-y">
-            {rows.map((row) => (
-                <Link key={row.key} href={row.href} className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3">
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{row.title}</p>
-                        <div className="text-muted-foreground truncate text-xs">{row.subtitle}</div>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="num text-sm font-semibold">{row.value}</span>
-                        {row.badge}
-                    </div>
-                </Link>
-            ))}
+            {rows.map((row) => {
+                const content = (
+                    <>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">{row.title}</p>
+                            <div className="text-muted-foreground truncate text-xs">{row.subtitle}</div>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                            <span className="num text-sm font-semibold">{row.value}</span>
+                            {row.badge}
+                        </div>
+                    </>
+                );
+                if (!row.href)
+                    return (
+                        <div key={row.key} className="flex items-center gap-3 px-4 py-3">
+                            {content}
+                        </div>
+                    );
+                return (
+                    <Link key={row.key} href={row.href} className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3">
+                        {content}
+                        <span className="btn-icon btn-icon-primary" aria-hidden="true">
+                            <Eye />
+                        </span>
+                    </Link>
+                );
+            })}
         </div>
     );
 }

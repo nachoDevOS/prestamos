@@ -7,6 +7,7 @@ use Database\Factories\PawnInterestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PawnInterest extends Model
 {
@@ -36,6 +37,16 @@ class PawnInterest extends Model
     public function pawn(): BelongsTo
     {
         return $this->belongsTo(Pawn::class)->withTrashed();
+    }
+
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(PawnInterestAdjustment::class)->withTrashed()->orderBy('id');
+    }
+
+    public function originalAmount(): string
+    {
+        return $this->adjustments->first()?->previous_amount ?? $this->interest_amount;
     }
 
     public function payment(): BelongsTo

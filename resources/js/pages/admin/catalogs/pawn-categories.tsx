@@ -2,7 +2,7 @@ import { ConfirmDialog } from '@/components/admin/common/confirm-dialog';
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { Field, Toggle } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { StatusBadge } from '@/components/admin/common/user-badges';
@@ -47,6 +47,15 @@ interface Props {
     categories: Paginated<CategoryRow>;
     filters: ListFilters;
     kinds: Option[];
+}
+
+function categoryFields(category: CategoryRow) {
+    return (
+        [
+            ...(category.kind === 'jewelry' ? ['Peso', 'Quilataje'] : category.kind === 'silver' ? ['Peso', 'Ley'] : []),
+            ...(category.features ?? []),
+        ].join(', ') || '—'
+    );
 }
 
 export default function PawnCategories({ categories, filters, kinds }: Props) {
@@ -113,17 +122,24 @@ export default function PawnCategories({ categories, filters, kinds }: Props) {
                                 <Td align="right">{toNumber(category.monthly_interest_rate)}%</Td>
                                 <Td align="right">{toNumber(category.loan_to_value)}% del avalúo</Td>
                                 <Td align="right">{category.grace_days} d</Td>
-                                <Td className="text-muted-foreground hidden text-xs md:table-cell">
-                                    {[
-                                        ...(category.kind === 'jewelry' ? ['Peso', 'Quilataje'] : category.kind === 'silver' ? ['Peso', 'Ley'] : []),
-                                        ...(category.features ?? []),
-                                    ].join(', ') || '—'}
-                                </Td>
+                                <Td className="text-muted-foreground hidden text-xs md:table-cell">{categoryFields(category)}</Td>
                                 <Td>
                                     <StatusBadge active={category.is_active} />
                                 </Td>
                                 <Td>
                                     <RowActions>
+                                        <DetailAction
+                                            label="Ver categoría"
+                                            title={category.name}
+                                            fields={{
+                                                Tipo: kinds.find((k) => k.id === category.kind)?.name,
+                                                'Interés mensual': toNumber(category.monthly_interest_rate) + '%',
+                                                Recomendado: toNumber(category.loan_to_value) + '% del avalúo',
+                                                Gracia: category.grace_days + ' días',
+                                                'Datos que se piden': categoryFields(category),
+                                                Descripción: category.description,
+                                            }}
+                                        />
                                         {can('catalogos.editar') && (
                                             <ActionButton
                                                 icon={Pencil}
@@ -258,7 +274,12 @@ function CategoryFormDialog({
                                 onChange={(e) => setData('loan_to_value', e.target.value)}
                             />
                         </Field>
-                        <Field label="Días de gracia" required error={errors.grace_days} hint="Después de la fecha límite, antes de adjudicar.">
+                        <Field
+                            label="Días de gracia"
+                            required
+                            error={errors.grace_days}
+                            hint="Días después del vencimiento antes de poder pasar las prendas a inventario."
+                        >
                             <Input type="number" min={0} value={data.grace_days} onChange={(e) => setData('grace_days', e.target.value)} />
                         </Field>
                         <Field label="Descripción" error={errors.description}>

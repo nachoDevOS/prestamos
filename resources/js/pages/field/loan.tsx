@@ -238,7 +238,7 @@ export default function FieldLoan({
                                 href={route('field.receipt', [loan.code, p.code])}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-primary p-1"
+                                className="btn-icon btn-icon-warning"
                                 aria-label="Recibo"
                             >
                                 <Printer className="size-4" />

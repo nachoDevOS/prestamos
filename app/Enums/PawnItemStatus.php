@@ -8,6 +8,7 @@ enum PawnItemStatus: string
 {
     use HasOptions;
 
+    case Pending = 'pending';
     case InCustody = 'in_custody';
     case Returned = 'returned';
     case Forfeited = 'forfeited';
@@ -15,6 +16,7 @@ enum PawnItemStatus: string
     public function label(): string
     {
         return match ($this) {
+            self::Pending => 'Pendiente',
             self::InCustody => 'En custodia',
             self::Returned => 'Devuelta',
             self::Forfeited => 'En inventario',

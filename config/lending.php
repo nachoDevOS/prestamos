@@ -11,6 +11,7 @@ return [
 
     'defaults' => [
         'company_name' => env('APP_NAME', 'Préstamos'),
+        'company_branch' => null,
         'company_phone' => null,
         'company_address' => null,
         // Texto al pie de los recibos

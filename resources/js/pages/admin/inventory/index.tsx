@@ -3,11 +3,12 @@ import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/err
 import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
 import { EMPTY_PAYMENT, PaymentMethodField, paymentProblem } from '@/components/admin/common/payment-method-field';
-import { ActionButton, RowActions } from '@/components/admin/common/row-actions';
+import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
+import { SalePriceField } from '@/components/admin/lending/sale-price-field';
 import { Pagination } from '@/components/shared/pagination';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -79,7 +80,7 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                 <PageHeader
                     icon={Boxes}
                     title="Inventario y ventas"
-                    description="Prendas de empeños adjudicados, listas para la venta."
+                    description="Consultá las prendas que pasaron a inventario y registrá sus ventas."
                     actions={
                         can('inventario.crear') &&
                         selected.length > 0 && (
@@ -182,6 +183,29 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                                 </Td>
                                 <Td>
                                     <RowActions>
+                                        <DetailAction
+                                            label="Ver artículo"
+                                            title={item.name}
+                                            fields={{
+                                                Código: item.number,
+                                                Estado: item.status_label,
+                                                Categoría: item.category,
+                                                Ingreso: formatDay(item.created_at),
+                                                Costo: money(item.cost),
+                                                Precio: money(item.sale_price),
+                                                Margen: money(item.margin),
+                                                Venta: item.sold_at ? formatDay(item.sold_at) : null,
+                                            }}
+                                        >
+                                            {item.photo && (
+                                                <img
+                                                    src={imageUrl(item.photo) ?? ''}
+                                                    alt={item.name}
+                                                    className="max-h-52 w-full rounded-md object-contain"
+                                                />
+                                            )}
+                                            {item.description && <p className="text-sm">{item.description}</p>}
+                                        </DetailAction>
                                         {item.status === 'available' && can('inventario.editar') && (
                                             <ActionButton icon={Pencil} label="Cambiar precio" tone="warning" onClick={() => setPricing(item)} />
                                         )}
@@ -189,7 +213,9 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                                 </Td>
                             </tr>
                         ))}
-                        {items.data.length === 0 && <EmptyRow colSpan={8} text="No hay artículos." />}
+                        {items.data.length === 0 && (
+                            <EmptyRow colSpan={isAvailableView && can('inventario.crear') ? 8 : 7} text="No hay artículos." />
+                        )}
                     </DataTable>
                     <Pagination paginator={items} itemName="artículos" />
                 </div>
@@ -290,16 +316,20 @@ function SellDialog({ open, onClose, items, onSold }: { open: boolean; onClose: 
 }
 
 function PriceDialog({ item, onClose }: { item: InventoryRow | null; onClose: () => void }) {
-    const { data, setData, put, processing, errors } = useForm({ sale_price: '' });
+    const { data, setData, put, processing, errors, clearErrors } = useForm({ sale_price: '' });
 
     useEffect(() => {
-        if (item) setData('sale_price', String(toNumber(item.sale_price)));
+        if (item) {
+            const currentPrice = toNumber(item.sale_price);
+            setData('sale_price', Number.isInteger(currentPrice) && currentPrice > 0 ? String(currentPrice) : '');
+            clearErrors();
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [item]);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        if (item) put(route('admin.inventory.update', item.code), { preserveScroll: true, onSuccess: onClose });
+        if (item && data.sale_price && !processing) put(route('admin.inventory.update', item.code), { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
@@ -309,25 +339,26 @@ function PriceDialog({ item, onClose }: { item: InventoryRow | null; onClose: ()
                     <DialogHeader>
                         <DialogTitle>Precio de venta</DialogTitle>
                         <DialogDescription>
-                            {item?.name} · costo {money(item?.cost)}
+                            {item?.name} · costo {money(item?.cost)} · precio actual {money(item?.sale_price)}
                         </DialogDescription>
                     </DialogHeader>
-                    <Field label="Precio (Bs)" required error={errors.sale_price}>
-                        <Input
-                            type="number"
-                            step="0.01"
-                            min={1}
-                            value={data.sale_price}
-                            onChange={(e) => setData('sale_price', e.target.value)}
-                            className="num"
-                            autoFocus
-                        />
-                    </Field>
+                    <SalePriceField
+                        id="inventory-sale-price"
+                        label="Nuevo precio"
+                        error={errors.sale_price}
+                        value={data.sale_price}
+                        disabled={processing}
+                        onChange={(price) => {
+                            setData('sale_price', price);
+                            clearErrors();
+                        }}
+                        autoFocus
+                    />
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Cancelar
                         </Button>
-                        <Button type="submit" className="btn-brand" disabled={processing}>
+                        <Button type="submit" className="btn-brand" disabled={processing || !data.sale_price}>
                             Guardar
                         </Button>
                     </DialogFooter>

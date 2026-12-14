@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
         // Préstamos, empeños, rutas y cobradores de demostración
         $this->call(LendingSeeder::class);
         $this->call(PawnInterestSeeder::class);
+        $this->call(PawnContractSeeder::class);
     }
 
     /**
