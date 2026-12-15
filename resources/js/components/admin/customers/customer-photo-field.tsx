@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 const MAX_BYTES = 3 * 1024 * 1024;
 
 interface CustomerPhotoFieldProps {
+    alt?: string;
     /** Foto que ya tiene el cliente (null si no tiene o si la quitaron) */
     currentUrl: string | null;
     file: File | null;
@@ -21,7 +22,7 @@ interface CustomerPhotoFieldProps {
     error?: string;
 }
 
-export function CustomerPhotoField({ currentUrl, file, onChange, onRemoveCurrent, error }: CustomerPhotoFieldProps) {
+export function CustomerPhotoField({ alt = 'Foto del cliente', currentUrl, file, onChange, onRemoveCurrent, error }: CustomerPhotoFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [dragging, setDragging] = useState(false);
@@ -91,7 +92,7 @@ export function CustomerPhotoField({ currentUrl, file, onChange, onRemoveCurrent
                 )}
             >
                 {shown ? (
-                    <img src={shown} alt="Foto del cliente" className="size-full object-cover" />
+                    <img src={shown} alt={alt} className="size-full object-cover" />
                 ) : (
                     <button
                         type="button"
@@ -119,10 +120,10 @@ export function CustomerPhotoField({ currentUrl, file, onChange, onRemoveCurrent
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()}>
+                <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
                     <Upload /> {shown ? 'Cambiar' : 'Subir'}
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => setCamera(true)}>
+                <Button type="button" variant="outline" onClick={() => setCamera(true)}>
                     <Camera /> Cámara
                 </Button>
             </div>
@@ -206,10 +207,10 @@ function CameraCapture({ onCapture, onCancel, onError }: CameraCaptureProps) {
                 )}
             </div>
             <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+                <Button type="button" variant="outline" onClick={onCancel}>
                     <X /> Cancelar
                 </Button>
-                <Button type="button" size="sm" className="btn-brand" disabled={!ready} onClick={capture}>
+                <Button type="button" className="btn-brand" disabled={!ready} onClick={capture}>
                     <Camera /> Tomar foto
                 </Button>
             </div>

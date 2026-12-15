@@ -285,7 +285,6 @@ export default function CustomerShow({ customer, addresses, mapPoints, loans, pa
                                 aside={
                                     can('clientes.editar') && (
                                         <Button
-                                            size="sm"
                                             variant="outline"
                                             onClick={() => {
                                                 setEditing(null);

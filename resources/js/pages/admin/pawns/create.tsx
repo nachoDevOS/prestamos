@@ -25,6 +25,7 @@ import { ArrowLeft, Calculator, Gem, LoaderCircle, Package, UserRound } from 'lu
 import { FormEventHandler, useState } from 'react';
 
 interface Props {
+    today: string;
     categories: PawnCategoryOption[];
     goldPrices: Record<string, string | number | null>;
     silverPrices: Record<string, string | number | null>;
@@ -33,13 +34,14 @@ interface Props {
         draft_version: number;
         customer: PickedCustomer;
         items: PawnItemForm[];
+        disbursed_at: string | null;
         term_months: number;
         storage_location: string | null;
         notes: string | null;
     } | null;
 }
 
-export default function PawnCreate({ categories, goldPrices, silverPrices, draft }: Props) {
+export default function PawnCreate({ today, categories, goldPrices, silverPrices, draft }: Props) {
     const [customer, setCustomer] = useState<PickedCustomer | null>(draft?.customer ?? null);
     const title = draft ? 'Editar empeño pendiente' : 'Nuevo empeño';
     const breadcrumbs: BreadcrumbItem[] = [
@@ -47,14 +49,16 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
         { title, href: draft ? route('admin.pawns.edit', draft.code) : route('admin.pawns.create') },
     ];
 
-    const { data, setData, post, transform, processing, errors } = useForm<{
+    const { data, setData, post, transform, processing, errors, clearErrors } = useForm<{
         customer: string;
+        disbursed_at: string;
         term_months: string;
         storage_location: string;
         notes: string;
         items: PawnItemForm[];
     }>({
         customer: draft?.customer.code ?? '',
+        disbursed_at: draft?.disbursed_at ?? today,
         term_months: String(draft?.term_months ?? 1),
         storage_location: draft?.storage_location ?? '',
         notes: draft?.notes ?? '',
@@ -70,6 +74,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
     });
 
     const categoryOf = (item: PawnItemForm) => categories.find((c) => String(c.id) === item.pawn_category_id);
+    const futureDate = data.disbursed_at > today;
 
     const updateItem = (index: number, changes: Partial<PawnItemForm>) =>
         setData(
@@ -105,7 +110,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
     const errorFor = (index: number, field: string) => (errors as Record<string, string>)[`items.${index}.${field}`];
 
     // Errores del servidor que no tienen un campo en pantalla: se muestran junto al botón
-    const SHOWN_ERRORS = ['customer', 'term_months', 'storage_location', 'notes', 'items', 'principal'];
+    const SHOWN_ERRORS = ['customer', 'disbursed_at', 'term_months', 'storage_location', 'notes', 'items', 'principal'];
     const ITEM_ERRORS = /^items\.\d+\.(description|pawn_category_id|weight_grams|karat|silver_purity|photo|appraised_value|quantity|loan_amount)$/;
     const otherErrors = Object.entries(errors as Record<string, string>)
         .filter(([key]) => !SHOWN_ERRORS.includes(key) && !ITEM_ERRORS.test(key))
@@ -140,14 +145,14 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
                             {title}
                         </span>
                     }
-                    description="Se guarda como pendiente. La fecha de inicio, el contrato y la salida de caja se generan al aprobar."
+                    description="Los intereses se calculan desde la fecha elegida. El contrato y la salida de caja se generan al aprobar."
                 />
 
                 <ErrorsAlert />
 
                 <Panel>
                     <PanelHeader icon={UserRound} title="Datos generales" />
-                    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 p-4 md:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_7rem_16rem]">
+                    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 p-4 md:grid-cols-[12rem_7rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_12rem_7rem_16rem]">
                         <Field label="Cliente" required htmlFor="customer" error={errors.customer} className="col-span-2 md:col-span-3 xl:col-span-1">
                             <CustomerPicker
                                 id="customer"
@@ -156,6 +161,26 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
                                 onChange={(picked) => {
                                     setCustomer(picked);
                                     setData('customer', picked?.code ?? '');
+                                }}
+                            />
+                        </Field>
+                        <Field
+                            label="Fecha del empeño"
+                            required
+                            htmlFor="disbursed_at"
+                            error={futureDate ? 'La fecha del empeño no puede ser futura.' : errors.disbursed_at}
+                            className="col-span-2 min-w-0 md:col-span-1"
+                        >
+                            <Input
+                                id="disbursed_at"
+                                type="date"
+                                required
+                                min="1000-01-01"
+                                max={today}
+                                value={data.disbursed_at}
+                                onChange={(e) => {
+                                    clearErrors('disbursed_at');
+                                    setData('disbursed_at', e.target.value);
                                 }}
                             />
                         </Field>
@@ -300,7 +325,7 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
                                     <dd className="num">{money(totalInterest)}</dd>
                                 </div>
                                 <div className="flex items-baseline justify-between border-t pt-2">
-                                    <dt className="font-semibold">Total a devolver</dt>
+                                    <dt className="font-semibold">Total al vencimiento inicial</dt>
                                     <dd className="num text-lg font-bold">{money(sumMoney([principal, totalInterest]))}</dd>
                                 </div>
                             </dl>
@@ -309,9 +334,8 @@ export default function PawnCreate({ categories, goldPrices, silverPrices, draft
                             ))}
                             <Button
                                 type="submit"
-                                size="lg"
                                 className="btn-brand w-full"
-                                disabled={processing || !customer || principal < 1 || invalidLoan}
+                                disabled={processing || !customer || !data.disbursed_at || futureDate || principal < 1 || invalidLoan}
                             >
                                 {processing && <LoaderCircle className="animate-spin" />}
                                 {draft ? 'Guardar cambios' : 'Guardar como pendiente'}

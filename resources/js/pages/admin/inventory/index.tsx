@@ -1,19 +1,17 @@
+import { ConfirmDialog } from '@/components/admin/common/confirm-dialog';
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/errors-alert';
-import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { EMPTY_PAYMENT, PaymentMethodField, paymentProblem } from '@/components/admin/common/payment-method-field';
 import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
+import { ManualInventoryDialog } from '@/components/admin/lending/manual-inventory-dialog';
 import { SalePriceField } from '@/components/admin/lending/sale-price-field';
 import { Pagination } from '@/components/shared/pagination';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { useCan } from '@/hooks/use-can';
 import { useFilters } from '@/hooks/use-filters';
 import AdminLayout from '@/layouts/admin/admin-layout';
@@ -21,14 +19,14 @@ import { formatDay } from '@/lib/format';
 import { money, moneyShort, sumMoney, toNumber } from '@/lib/money';
 import { useStorageUrl } from '@/lib/storage';
 import { type BreadcrumbItem, type Paginated } from '@/types';
-import { type ListFilters, type OpenCashRegister, type Option } from '@/types/admin/lending';
-import { Head, useForm } from '@inertiajs/react';
-import { Boxes, Gem, LoaderCircle, Pencil, ShoppingCart, Tag, TrendingUp } from 'lucide-react';
+import { type InventoryRow, type ListFilters, type OpenCashRegister, type Option } from '@/types/admin/lending';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Boxes, Gem, Pencil, Plus, Printer, ShoppingCart, Tag, Trash2, TrendingUp } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
 
 /*
- * PÁGINA: Inventario de prendas adjudicadas y ventas  (ruta /admin/inventory, permiso inventario.ver)
- * Props: InventoryController@index. Vender: marcar artículos y "Vender" (sale a la caja del usuario).
+ * PÁGINA: Inventario de prendas adjudicadas y artículos manuales  (ruta /admin/inventory, permiso inventario.ver)
+ * Props: InventoryController@index. La selección opcional inicia el carrito en la pantalla de venta.
  */
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -36,38 +34,25 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inventario', href: '/admin/inventory' },
 ];
 
-interface InventoryRow {
-    code: string;
-    number: string;
-    name: string;
-    description: string | null;
-    cost: string;
-    sale_price: string;
-    photo: string | null;
-    sold_at: string | null;
-    created_at: string;
-    category: string | null;
-    status: 'available' | 'sold';
-    status_label: string;
-    margin: string;
-}
-
 interface Props {
     items: Paginated<InventoryRow>;
     filters: ListFilters;
-    stats: { available: number; cost: string; value: string; sold_month: string };
+    stats: { available: number; cost: string; value: string; sold_month: string | null };
     statuses: Option[];
-    categories: Option[];
+    origins: Option[];
+    categories: (Option & { is_active: boolean })[];
     cashRegister: OpenCashRegister;
 }
 
-export default function InventoryIndex({ items, filters, stats, statuses, categories, cashRegister }: Props) {
+export default function InventoryIndex({ items, filters, stats, statuses, origins, categories, cashRegister }: Props) {
     const can = useCan();
     const imageUrl = useStorageUrl();
     const applyFilters = useFilters('admin.inventory.index', filters);
     const [selected, setSelected] = useState<InventoryRow[]>([]);
-    const [selling, setSelling] = useState(false);
     const [pricing, setPricing] = useState<InventoryRow | null>(null);
+    const [manual, setManual] = useState<InventoryRow | 'new' | null>(null);
+    const [removing, setRemoving] = useState<InventoryRow | null>(null);
+    const updateSelection = (updated: InventoryRow) => setSelected((current) => current.map((item) => (item.code === updated.code ? updated : item)));
     const isAvailableView = (filters.status ?? 'available') === 'available';
 
     const toggle = (item: InventoryRow) =>
@@ -79,26 +64,44 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
             <div className="flex w-full flex-1 flex-col gap-4 p-3 md:p-4">
                 <PageHeader
                     icon={Boxes}
-                    title="Inventario y ventas"
-                    description="Consultá las prendas que pasaron a inventario y registrá sus ventas."
+                    title="Inventario"
+                    description="Prendas adjudicadas y artículos registrados a mano."
                     actions={
-                        can('inventario.crear') &&
-                        selected.length > 0 && (
-                            <Button className="btn-brand" onClick={() => setSelling(true)} disabled={!cashRegister}>
-                                <ShoppingCart /> Vender {selected.length} · {money(sumMoney(selected.map((i) => i.sale_price)))}
-                            </Button>
-                        )
+                        <>
+                            {can('inventario.crear') && (
+                                <Button className="btn-brand" onClick={() => setManual('new')}>
+                                    <Plus /> Registrar artículo
+                                </Button>
+                            )}
+                            {can('ventas.crear') && (
+                                <>
+                                    {selected.length > 0 && (
+                                        <span className="num text-muted-foreground text-xs">
+                                            {selected.length} {selected.length === 1 ? 'artículo' : 'artículos'} ·{' '}
+                                            {money(sumMoney(selected.map((item) => item.sale_price)))}
+                                        </span>
+                                    )}
+                                    <Button asChild className="btn-brand">
+                                        <Link href={route('admin.pos', selected.length ? { cart: selected.map((item) => item.code) } : {})}>
+                                            <ShoppingCart /> Vender
+                                        </Link>
+                                    </Button>
+                                </>
+                            )}
+                        </>
                     }
                 />
 
-                <ErrorsAlert keys={['cash_register', 'items', 'discount']} />
-                {!cashRegister && can('inventario.crear') && <NoCashRegisterNotice action="vender" />}
+                {!cashRegister && can('ventas.crear') && <NoCashRegisterNotice action="vender" />}
 
+                {!manual && <ErrorsAlert keys={['item']} />}
                 <StatGrid>
                     <StatCard icon={Boxes} label="Disponibles" value={stats.available} />
                     <StatCard icon={Tag} label="Costo en inventario" value={moneyShort(stats.cost)} tone="slate" />
                     <StatCard icon={Gem} label="Valor de venta" value={moneyShort(stats.value)} tone="violet" />
-                    <StatCard icon={TrendingUp} label="Vendido este mes" value={moneyShort(stats.sold_month)} tone="green" colorValue />
+                    {stats.sold_month !== null && (
+                        <StatCard icon={TrendingUp} label="Vendido este mes" value={moneyShort(stats.sold_month)} tone="green" colorValue />
+                    )}
                 </StatGrid>
 
                 <div className="surface overflow-hidden rounded-xl">
@@ -122,11 +125,18 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                             onChange={(category) => applyFilters({ category })}
                             allLabel="Todas las categorías"
                         />
+                        <SimpleSelect
+                            className="w-44"
+                            options={origins}
+                            value={filters.origin}
+                            onChange={(origin) => applyFilters({ origin })}
+                            allLabel="Todos los orígenes"
+                        />
                     </TableToolbar>
                     <DataTable
                         head={
                             <>
-                                {isAvailableView && can('inventario.crear') && <Th className="w-10" />}
+                                {isAvailableView && can('ventas.crear') && <Th className="w-10" />}
                                 <Th>Artículo</Th>
                                 <Th className="hidden md:table-cell">Categoría</Th>
                                 <Th align="right">Costo</Th>
@@ -139,7 +149,7 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                     >
                         {items.data.map((item) => (
                             <tr key={item.code}>
-                                {isAvailableView && can('inventario.crear') && (
+                                {isAvailableView && can('ventas.crear') && (
                                     <Td>
                                         <input
                                             type="checkbox"
@@ -165,6 +175,19 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                                                 {item.number}
                                                 {item.sold_at && ` · vendido ${formatDay(item.sold_at)}`}
                                             </p>
+                                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                                <ToneBadge tone={item.origin_tone}>{item.origin_label}</ToneBadge>
+                                                {item.pawn_code && can('empenos.ver') ? (
+                                                    <Link
+                                                        className="text-primary font-medium underline-offset-2 hover:underline"
+                                                        href={route('admin.pawns.show', item.pawn_code)}
+                                                    >
+                                                        {item.pawn_number}
+                                                    </Link>
+                                                ) : (
+                                                    item.pawn_number
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </Td>
@@ -188,6 +211,8 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                                             title={item.name}
                                             fields={{
                                                 Código: item.number,
+                                                Origen: item.origin_label,
+                                                Empeño: item.pawn_number,
                                                 Estado: item.status_label,
                                                 Categoría: item.category,
                                                 Ingreso: formatDay(item.created_at),
@@ -207,115 +232,69 @@ export default function InventoryIndex({ items, filters, stats, statuses, catego
                                             {item.description && <p className="text-sm">{item.description}</p>}
                                         </DetailAction>
                                         {item.status === 'available' && can('inventario.editar') && (
-                                            <ActionButton icon={Pencil} label="Cambiar precio" tone="warning" onClick={() => setPricing(item)} />
+                                            <ActionButton icon={Tag} label="Cambiar precio" tone="warning" onClick={() => setPricing(item)} />
+                                        )}
+                                        {item.status === 'available' && item.origin === 'manual' && (
+                                            <>
+                                                {can('inventario.crear') && (
+                                                    <ActionButton icon={Pencil} label="Editar artículo" onClick={() => setManual(item)} />
+                                                )}
+                                                {can('inventario.eliminar') && (
+                                                    <ActionButton icon={Trash2} tone="danger" label="Dar de baja" onClick={() => setRemoving(item)} />
+                                                )}
+                                            </>
+                                        )}
+                                        {item.sale_code && can('ventas.ver') && (
+                                            <ActionButton
+                                                icon={Printer}
+                                                label="Imprimir recibo de venta"
+                                                tone="print"
+                                                onClick={() =>
+                                                    item.sale_code && window.open(route('admin.sales.receipt', item.sale_code), '_blank', 'noopener')
+                                                }
+                                            />
                                         )}
                                     </RowActions>
                                 </Td>
                             </tr>
                         ))}
-                        {items.data.length === 0 && (
-                            <EmptyRow colSpan={isAvailableView && can('inventario.crear') ? 8 : 7} text="No hay artículos." />
-                        )}
+                        {items.data.length === 0 && <EmptyRow colSpan={isAvailableView && can('ventas.crear') ? 8 : 7} text="No hay artículos." />}
                     </DataTable>
                     <Pagination paginator={items} itemName="artículos" />
                 </div>
             </div>
 
-            <SellDialog
-                open={selling}
-                onClose={() => setSelling(false)}
-                items={selected}
-                onSold={() => {
-                    setSelected([]);
-                    setSelling(false);
-                }}
-            />
-            <PriceDialog item={pricing} onClose={() => setPricing(null)} />
+            <PriceDialog item={pricing} onClose={() => setPricing(null)} onSaved={updateSelection} />
+            {manual && (
+                <ManualInventoryDialog
+                    item={manual === 'new' ? null : manual}
+                    categories={categories.filter((category) => category.is_active)}
+                    onClose={() => setManual(null)}
+                    onSaved={updateSelection}
+                />
+            )}
+            {removing && (
+                <ConfirmDialog
+                    open
+                    title={`¿Dar de baja ${removing.number} · ${removing.name}?`}
+                    description="El artículo deja de estar a la venta. Queda registrado quién lo dio de baja."
+                    confirmLabel="Dar de baja"
+                    destructive
+                    onClose={() => setRemoving(null)}
+                    onConfirm={(done) =>
+                        router.delete(route('admin.inventory.destroy', removing.code), {
+                            preserveScroll: true,
+                            onSuccess: () => setSelected((current) => current.filter((item) => item.code !== removing.code)),
+                            onFinish: done,
+                        })
+                    }
+                />
+            )}
         </AdminLayout>
     );
 }
 
-function SellDialog({ open, onClose, items, onSold }: { open: boolean; onClose: () => void; items: InventoryRow[]; onSold: () => void }) {
-    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm({
-        buyer_name: '',
-        discount: '',
-        notes: '',
-        ...EMPTY_PAYMENT,
-    });
-
-    useEffect(() => {
-        if (open) {
-            reset();
-            clearErrors();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
-
-    const subtotal = sumMoney(items.map((i) => i.sale_price));
-    const total = Math.max(0, subtotal - toNumber(data.discount));
-
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-        transform((d) => ({ ...d, items: items.map((i) => i.code) }));
-        post(route('admin.sales.store'), { preserveScroll: true, onSuccess: onSold });
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-            <DialogContent className="sm:max-w-md">
-                <form onSubmit={submit} className="grid gap-4">
-                    <DialogHeader>
-                        <DialogTitle>Venta al contado</DialogTitle>
-                        <DialogDescription>Se cobra en tu caja: efectivo, QR o mixto.</DialogDescription>
-                    </DialogHeader>
-                    <ErrorsAlert keys={['cash_register', 'items', 'discount']} />
-                    <div className="divide-y rounded-lg border">
-                        {items.map((item) => (
-                            <div key={item.code} className="flex justify-between px-3 py-2 text-sm">
-                                <span className="truncate">{item.name}</span>
-                                <span className="num shrink-0">{money(item.sale_price)}</span>
-                            </div>
-                        ))}
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <Field label="Comprador (opcional)" error={errors.buyer_name}>
-                            <Input value={data.buyer_name} onChange={(e) => setData('buyer_name', e.target.value)} />
-                        </Field>
-                        <Field label="Descuento (Bs)" error={errors.discount}>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min={0}
-                                value={data.discount}
-                                onChange={(e) => setData('discount', e.target.value)}
-                                className="num"
-                            />
-                        </Field>
-                    </div>
-                    <Field label="Nota (opcional)" error={errors.notes}>
-                        <Textarea value={data.notes} onChange={(e) => setData('notes', e.target.value)} className="min-h-[56px]" />
-                    </Field>
-                    <div className="bg-muted/50 flex items-center justify-between rounded-lg p-3">
-                        <span className="text-sm">Total</span>
-                        <span className="font-display num text-2xl font-bold">{money(total)}</span>
-                    </div>
-                    <PaymentMethodField total={total} value={data} onChange={(payment) => setData((d) => ({ ...d, ...payment }))} errors={errors} />
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            Cancelar
-                        </Button>
-                        <Button type="submit" variant="success" disabled={processing || items.length === 0 || paymentProblem(data, total) !== null}>
-                            {processing && <LoaderCircle className="animate-spin" />}
-                            Cobrar {money(total)}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function PriceDialog({ item, onClose }: { item: InventoryRow | null; onClose: () => void }) {
+function PriceDialog({ item, onClose, onSaved }: { item: InventoryRow | null; onClose: () => void; onSaved: (item: InventoryRow) => void }) {
     const { data, setData, put, processing, errors, clearErrors } = useForm({ sale_price: '' });
 
     useEffect(() => {
@@ -329,7 +308,15 @@ function PriceDialog({ item, onClose }: { item: InventoryRow | null; onClose: ()
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        if (item && data.sale_price && !processing) put(route('admin.inventory.update', item.code), { preserveScroll: true, onSuccess: onClose });
+        if (item && data.sale_price && !processing) {
+            put(route('admin.inventory.update', item.code), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    onSaved({ ...item, sale_price: data.sale_price });
+                    onClose();
+                },
+            });
+        }
     };
 
     return (

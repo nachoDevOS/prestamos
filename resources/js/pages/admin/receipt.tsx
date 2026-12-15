@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 
 /*
  * PÁGINA: Recibo para imprimir (impresora térmica de 80 mm o A4). Sin menú del panel.
- * La usan LoanController@receipt, PawnController@receipt y CollectorController@receipt.
+ * La usan los cobros de préstamos, empeños y ventas de inventario.
  * Se abre en otra pestaña y lanza la impresión sola.
  */
 
@@ -61,17 +61,19 @@ export default function ReceiptPage({ receipt, company }: Props) {
                     <p className="text-center">{formatDateTime(receipt.date)}</p>
                     <div className="my-2 border-t border-dashed border-black" />
 
-                    <p>
+                    <p className="wrap-anywhere">
                         <span className="font-bold">Cliente:</span> {receipt.customer}
                     </p>
-                    <p>
-                        <span className="font-bold">CI:</span> {receipt.document}
-                    </p>
+                    {receipt.document && (
+                        <p>
+                            <span className="font-bold">CI:</span> {receipt.document}
+                        </p>
+                    )}
                     <div className="my-2 border-t border-dashed border-black" />
 
                     {receipt.lines.map((line) => (
                         <div key={line.label} className="flex justify-between gap-2">
-                            <span>{line.label}</span>
+                            <span className="wrap-anywhere min-w-0">{line.label}</span>
                             <span className="text-right">{line.value}</span>
                         </div>
                     ))}

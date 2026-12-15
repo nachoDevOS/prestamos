@@ -16,6 +16,7 @@ export interface ListFilters {
     route?: string;
     product?: string;
     category?: string;
+    origin?: string;
     user?: string;
     per_page?: string;
 }
@@ -23,6 +24,48 @@ export interface ListFilters {
 /** Caja abierta del usuario (o null si no tiene). */
 /** balance: saldo de la caja, solo donde la pantalla lo necesita (ej. Nuevo empeño) */
 export type OpenCashRegister = { code: string; number: string; balance?: string } | null;
+
+interface InventoryProduct {
+    origin: 'pawn' | 'manual';
+    origin_label: string;
+    origin_tone: BadgeTone;
+    code: string;
+    number: string;
+    name: string;
+    description: string | null;
+    category: string | null;
+    photo: string | null;
+    sale_price: string;
+}
+
+export interface InventoryRow extends InventoryProduct {
+    pawn_category: number | null;
+    pawn_number: string | null;
+    pawn_code: string | null;
+    cost: string;
+    sale_code: string | null;
+    sold_at: string | null;
+    created_at: string;
+    status: 'available' | 'sold';
+    status_label: string;
+    margin: string;
+}
+
+export interface SaleProduct extends InventoryProduct {
+    quantity: number;
+}
+
+export interface SaleRow {
+    code: string;
+    number: string;
+    sold_at: string;
+    buyer_name: string | null;
+    item_count: number;
+    item_names: string[];
+    method: string;
+    total: string;
+    seller: string | null;
+}
 
 /** Cliente resumido. */
 export interface CustomerBrief {
@@ -228,7 +271,7 @@ export interface Receipt {
     date: string;
     voided: boolean;
     customer: string;
-    document: string;
+    document: string | null;
     lines: { label: string; value: string }[];
     total: string;
     cashier: string | null;

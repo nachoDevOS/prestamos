@@ -15,14 +15,16 @@ export function PanelHeader({
     description,
     aside,
     icon: Icon,
+    className,
 }: {
     title: string;
     description?: string;
     aside?: React.ReactNode;
     icon?: LucideIcon;
+    className?: string;
 }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
+        <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5', className)}>
             <div className="flex min-w-0 items-center gap-3">
                 {Icon && (
                     <div className="bg-muted text-foreground/70 flex size-7 shrink-0 items-center justify-center rounded-md">

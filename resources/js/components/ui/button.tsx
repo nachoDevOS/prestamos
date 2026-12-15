@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /*
  * BOTONES DEL SISTEMA (personalizados para Farma360; el resto de components/ui/ es shadcn sin cambios).
- * Compactos y planos: 32 px de alto, texto de 13 px y esquinas de 6 px.
+ * El tamaño estándar usa --button-height (32 px en escritorio y 44 px en celular) y texto de 13 px.
  * Los botones con relleno usan la clase .btn-solid de resources/css/app.css; el color sale de --btn-bg / --btn-fg,
  * así cada variante solo cambia esas dos variables.
  * ver · editar · eliminar: las acciones de siempre con su color fijo (azul mira, ámbar cambia, rojo saca),
@@ -30,10 +30,10 @@ const buttonVariants = cva(
                     'border border-rose-300 bg-card text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10',
             },
             size: {
-                default: 'h-8 px-3',
+                default: 'h-(--button-height) px-3',
                 sm: 'h-7 px-2.5 text-xs [&_svg]:size-3.5',
                 lg: 'h-9 px-5 text-sm',
-                icon: 'size-8',
+                icon: 'size-(--button-height)',
             },
         },
         defaultVariants: {

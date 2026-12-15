@@ -10,6 +10,7 @@
  */
 import { RequiredMark } from '@/components/admin/common/field';
 import InputError from '@/components/shared/input-error';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { money, toNumber } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -77,22 +78,22 @@ export function PaymentMethodField({ total, value, onChange, errors = {}, classN
             </span>
             <div role="radiogroup" aria-label="Forma de pago" className="grid grid-cols-3 gap-2">
                 {METHODS.map(({ id, name, icon: Icon }) => (
-                    <button
+                    <Button
                         key={id}
                         type="button"
+                        variant="outline"
                         role="radio"
                         aria-checked={value.method === id}
                         onClick={() => choose(id)}
                         className={cn(
-                            'flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-                            value.method === id
-                                ? 'border-primary bg-primary/10 text-primary ring-primary/30 ring-1'
-                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                            'text-muted-foreground max-md:flex-col max-md:gap-0.5 max-md:px-1',
+                            value.method === id &&
+                                'border-primary bg-primary/10 text-primary ring-primary/30 hover:bg-primary/10 hover:text-primary dark:bg-primary/10 ring-1',
                         )}
                     >
                         <Icon className="size-4" />
                         {name}
-                    </button>
+                    </Button>
                 ))}
             </div>
             <InputError message={errors.method} />

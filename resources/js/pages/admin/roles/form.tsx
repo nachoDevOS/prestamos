@@ -56,10 +56,10 @@ export default function RoleForm({ role, catalog }: Props) {
                     description="Escribe el nombre del rol y marca lo que puede hacer en cada parte del sistema."
                     actions={
                         <>
-                            <Button asChild variant="outline" size="sm">
+                            <Button asChild variant="outline">
                                 <Link href={route('admin.roles.index')}>Cancelar</Link>
                             </Button>
-                            <Button type="submit" size="sm" className="btn-brand" disabled={processing || (editing && !isDirty)}>
+                            <Button type="submit" className="btn-brand" disabled={processing || (editing && !isDirty)}>
                                 {processing && <LoaderCircle className="size-4 animate-spin" />}
                                 {editing ? 'Guardar cambios' : 'Crear rol'}
                             </Button>
@@ -98,14 +98,13 @@ export default function RoleForm({ role, catalog }: Props) {
                                 <span className="num text-foreground font-medium">{data.permissions.length}</span> de {total} marcados
                             </p>
                         </div>
-                        <div className="flex gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={() => setData('permissions', [])}>
+                        <div className="flex flex-wrap gap-2">
+                            <Button type="button" variant="outline" onClick={() => setData('permissions', [])}>
                                 Quitar todos
                             </Button>
                             <Button
                                 type="button"
                                 variant="outline"
-                                size="sm"
                                 onClick={() =>
                                     setData(
                                         'permissions',

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CashMovementType;
+use App\Enums\InventoryOrigin;
 use App\Enums\InventoryStatus;
 use App\Enums\PawnCategoryKind;
 use App\Enums\PawnItemStatus;
@@ -52,7 +53,7 @@ class PawnService
      * Guarda una solicitud sin desembolsar ni reservar saldo.
      *
      * @param  list<array{pawn_category_id: int, description: string, quantity?: int, weight_grams?: ?float, karat?: ?int, silver_purity?: ?int, features?: array<string, string>, appraised_value: float|string, loan_amount?: float|string|null, id?: int, remove_photo?: bool, contract_photo?: ?string, photo?: string|Closure|null}>  $items  loan_amount: lo prestado por la prenda; si todas lo traen, el préstamo es su suma
-     * @param  array{principal: float|string, term_months: int, draft_version?: int, storage_location?: ?string, notes?: ?string}  $data
+     * @param  array{principal: float|string, term_months: int, disbursed_at?: string, draft_version?: int, storage_location?: ?string, notes?: ?string}  $data
      */
     public function savePending(Customer $customer, array $items, array $data, ?Pawn $draft = null): Pawn
     {
@@ -99,6 +100,7 @@ class PawnService
                 'principal_balance' => '0.00',
                 'monthly_interest_rate' => $rate,
                 'term_months' => (int) $data['term_months'],
+                'proposed_date' => $data['disbursed_at'] ?? $pawn->proposed_date,
                 'grace_days' => $graceDays,
                 'storage_location' => $data['storage_location'] ?? null,
                 'notes' => $data['notes'] ?? null,
@@ -159,11 +161,6 @@ class PawnService
         });
     }
 
-    public function approve(Pawn $pawn, int $version, CashRegister $register): Pawn
-    {
-        return $this->activate($pawn, $version, $register, CarbonImmutable::today());
-    }
-
     /**
      * Para cargar datos históricos de demostración con la fecha de origen.
      *
@@ -172,15 +169,19 @@ class PawnService
      */
     public function importApproved(Customer $customer, array $items, array $data, CashRegister $register): Pawn
     {
-        return DB::transaction(fn (): Pawn => $this->activate(
-            $this->savePending($customer, $items, $data), 1, $register, CarbonImmutable::parse($data['disbursed_at'] ?? 'today')->startOfDay()
-        ));
+        return DB::transaction(fn (): Pawn => $this->approve($this->savePending($customer, $items, $data), 1, $register));
     }
 
-    private function activate(Pawn $pawn, int $version, CashRegister $register, CarbonImmutable $date): Pawn
+    public function approve(Pawn $pawn, int $version, CashRegister $register): Pawn
     {
-        return DB::transaction(function () use ($pawn, $version, $register, $date): Pawn {
+        return DB::transaction(function () use ($pawn, $version, $register): Pawn {
             $pawn = $this->lockPending($pawn, $version);
+            $today = CarbonImmutable::today();
+            $date = $pawn->proposed_date?->toImmutable() ?? $today;
+            if ($date->greaterThan($today)) {
+                throw ValidationException::withMessages(['pawn' => 'La fecha del empeño no puede ser futura. Editá el pendiente.']);
+            }
+
             $register = CashRegister::lockForUpdate()->findOrFail($register->id);
             $customer = Customer::whereKey($pawn->customer_id)->where('is_active', true)->lockForUpdate()->first();
             if (! $customer) {
@@ -193,6 +194,7 @@ class PawnService
                 throw ValidationException::withMessages(['pawn' => 'Revisá las categorías de las prendas antes de aprobar.']);
             }
 
+            $pawn->disbursed_at = $date;
             $pawn->update([
                 'number' => Sequence::next('pawn', 'EM'),
                 'status' => PawnStatus::Active,
@@ -200,8 +202,8 @@ class PawnService
                 'approved_by' => auth()->id() ?? $register->user_id,
                 'approved_at' => now(),
                 'disbursement_cash_register_id' => $register->id,
-                'disbursed_at' => $date,
-                'due_date' => $date->addMonthsNoOverflow($pawn->term_months),
+                'proposed_date' => null,
+                'due_date' => $this->schedule->cutoff($pawn, $pawn->term_months),
                 'interest_paid_until' => $date,
             ]);
             $this->cash->record($register, CashMovementType::PawnDisbursement, Money::cents($pawn->principal), "Empeño {$pawn->number} · {$customer->full_name}", $pawn);
@@ -413,6 +415,7 @@ class PawnService
 
                 InventoryItem::create([
                     'number' => Sequence::next('inventory', 'IN'),
+                    'origin' => InventoryOrigin::Pawn,
                     'pawn_item_id' => $item->id,
                     'pawn_category_id' => $item->pawn_category_id,
                     'name' => $item->description,

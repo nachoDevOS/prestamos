@@ -15,8 +15,10 @@ import {
     Map as MapIcon,
     Package,
     Radar,
+    Receipt,
     Settings2,
     ShieldCheck,
+    ShoppingCart,
     Tags,
     Users,
     Vault,
@@ -41,8 +43,15 @@ export const navGroups: NavGroup[] = [
         items: [
             { title: 'Préstamos', url: '/admin/loans', icon: HandCoins, permission: 'prestamos.ver' },
             { title: 'Empeños', url: '/admin/pawns', icon: Gem, permission: 'empenos.ver' },
+            { title: 'Inventario', url: '/admin/inventory', icon: Boxes, permission: 'inventario.ver' },
             { title: 'Clientes', url: '/admin/customers', icon: Contact, permission: 'clientes.ver' },
-            { title: 'Inventario y ventas', url: '/admin/inventory', icon: Boxes, permission: 'inventario.ver' },
+        ],
+    },
+    {
+        label: 'Ventas',
+        items: [
+            { title: 'Punto de venta', url: '/admin/pos', icon: ShoppingCart, permission: 'ventas.crear' },
+            { title: 'Historial de ventas', url: '/admin/sales', icon: Receipt, permission: 'ventas.ver' },
         ],
     },
     {

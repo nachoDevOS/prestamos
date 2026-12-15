@@ -456,7 +456,7 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                             )}
                         </Panel>
 
-                        <Button type="submit" size="lg" className="btn-brand w-full" disabled={processing || !customer}>
+                        <Button type="submit" className="btn-brand w-full" disabled={processing || !customer}>
                             {processing && <LoaderCircle className="animate-spin" />}
                             Registrar solicitud
                         </Button>

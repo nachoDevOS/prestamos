@@ -13,7 +13,7 @@ export function PrintPawnContract({ code, compact = false }: { code: string; com
             {compact ? (
                 <ActionButton icon={Printer} label="Imprimir contrato" tone="print" onClick={print} />
             ) : (
-                <Button variant="outline" size="sm" className="flex-1" onClick={print}>
+                <Button variant="outline" className="flex-1" onClick={print}>
                     <Printer /> Imprimir
                 </Button>
             )}

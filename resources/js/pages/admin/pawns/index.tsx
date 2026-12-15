@@ -60,7 +60,7 @@ export default function PawnsIndex({ pawns, filters, statuses, categories }: Pro
                     description={!mobile && 'Registrá las prendas y revisá cada pendiente antes de desembolsar.'}
                     actions={
                         can('empenos.crear') && (
-                            <Button className="btn-brand max-md:h-11" asChild>
+                            <Button className="btn-brand" asChild>
                                 <Link href={route('admin.pawns.create')}>
                                     <Plus /> Nuevo empeño
                                 </Link>

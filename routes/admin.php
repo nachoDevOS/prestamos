@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\PawnCategoryController;
 use App\Http\Controllers\Admin\PawnController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\Settings\PasswordController;
 use App\Http\Controllers\Admin\Settings\ProfileController;
@@ -103,10 +104,22 @@ Route::middleware('auth')->group(function () {
         Route::post('pawns/{pawn}/forfeit', [PawnController::class, 'forfeit'])->name('pawns.forfeit')->middleware('can:empenos.adjudicar');
         Route::get('pawns/{pawn}/payments/{payment}/receipt', [PawnController::class, 'receipt'])->name('pawns.receipt')->middleware('can:empenos.ver');
 
-        // Inventario de prendas adjudicadas y su venta
+        // Inventario de prendas adjudicadas
         Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index')->middleware('can:inventario.ver');
+        Route::post('inventory', [InventoryController::class, 'store'])->name('inventory.store')->middleware('can:inventario.crear');
+        Route::put('inventory/{inventoryItem}/manual', [InventoryController::class, 'updateManual'])->name('inventory.manual.update')->middleware('can:inventario.crear');
+        Route::delete('inventory/{inventoryItem}', [InventoryController::class, 'destroy'])->name('inventory.destroy')->middleware('can:inventario.eliminar');
         Route::put('inventory/{inventoryItem}', [InventoryController::class, 'update'])->name('inventory.update')->middleware('can:inventario.editar');
-        Route::post('sales', [InventoryController::class, 'sell'])->name('sales.store')->middleware('can:inventario.crear');
+        Route::get('inventory/sell', fn () => to_route('admin.pos', status: 301));
+
+        Route::middleware('can:ventas.crear')->group(function () {
+            Route::get('pos', [SaleController::class, 'pos'])->name('pos');
+            Route::get('pos/search', [SaleController::class, 'search'])->name('pos.search');
+            Route::get('pos/customers', [SaleController::class, 'customers'])->name('pos.customers');
+            Route::post('sales', [SaleController::class, 'store'])->name('sales.store');
+        });
+        Route::get('sales', [SaleController::class, 'index'])->name('sales.index')->middleware('can:ventas.ver');
+        Route::get('sales/{sale}/receipt', [SaleController::class, 'receipt'])->name('sales.receipt')->middleware('can:ventas.ver');
 
         // Cajas: cada uno entra a la suya; con cajas.ver se ven todas (el controlador lo revisa)
         Route::get('cash', [CashRegisterController::class, 'index'])->name('cash.index');

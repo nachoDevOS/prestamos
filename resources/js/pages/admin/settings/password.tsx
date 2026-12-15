@@ -139,7 +139,7 @@ export default function Password() {
                         </ul>
 
                         <div className="flex flex-wrap items-center gap-4">
-                            <Button disabled={processing || !ready} className="btn-brand h-10 px-4">
+                            <Button disabled={processing || !ready} className="btn-brand">
                                 {processing && <LoaderCircle className="size-4 animate-spin" />}
                                 Cambiar contraseña
                             </Button>

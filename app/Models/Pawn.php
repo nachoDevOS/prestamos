@@ -25,7 +25,7 @@ class Pawn extends Model
 
     protected $fillable = [
         'number', 'customer_id', 'status', 'appraised_total', 'principal', 'principal_balance', 'monthly_interest_rate',
-        'term_months', 'grace_days', 'disbursed_at', 'due_date', 'interest_paid_until', 'storage_location', 'notes',
+        'term_months', 'grace_days', 'proposed_date', 'disbursed_at', 'due_date', 'interest_paid_until', 'storage_location', 'notes',
         'approved_by', 'approved_at', 'draft_version', 'disbursement_cash_register_id', 'redeemed_at', 'forfeited_at',
     ];
 
@@ -41,6 +41,7 @@ class Pawn extends Model
             'monthly_interest_rate' => 'decimal:4',
             'term_months' => 'integer',
             'grace_days' => 'integer',
+            'proposed_date' => 'date:Y-m-d',
             'disbursed_at' => 'date:Y-m-d',
             'due_date' => 'date:Y-m-d',
             'interest_paid_until' => 'date:Y-m-d',

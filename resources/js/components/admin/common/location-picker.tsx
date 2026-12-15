@@ -59,12 +59,12 @@ export function LocationPicker({ apiKey, latitude, longitude, onChange, latitude
         <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>Ubicación en el mapa</Label>
-                <div className="flex gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={useMyLocation} disabled={locating}>
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" onClick={useMyLocation} disabled={locating}>
                         {locating ? <LoaderCircle className="animate-spin" /> : <LocateFixed />} Mi ubicación
                     </Button>
                     {(latitude || longitude) && (
-                        <Button type="button" variant="outline" size="sm" onClick={() => onChange('', '')}>
+                        <Button type="button" variant="outline" onClick={() => onChange('', '')}>
                             <X /> Quitar
                         </Button>
                     )}

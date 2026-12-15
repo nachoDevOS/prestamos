@@ -143,6 +143,44 @@ class PawnServiceTest extends TestCase
             ->where('statement.monthly_interest', '70.96')->has('items', 2));
     }
 
+    public function test_approval_generates_elapsed_months_from_the_selected_date_and_keeps_the_actual_cash_date(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2028-02-15 10:00'));
+        $this->get(route('admin.pawns.create'))->assertInertia(fn (AssertableInertia $page) => $page->where('today', '2028-02-15'));
+        $data = $this->registration(Customer::factory()->create()) + ['disbursed_at' => '2028-01-31'];
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasNoErrors();
+        $pawn = Pawn::sole();
+        $this->get(route('admin.pawns.edit', $pawn))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('draft.disbursed_at', '2028-01-31'));
+        $this->get(route('admin.pawns.show', $pawn))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('pawn.proposed_date', '2028-01-31')->where('pawn.disbursed_at', null)
+            ->where('pawn.due_date', null)->where('statement.interest_due', '0.00')->has('interests', 0));
+        $this->artisan('pawns:contracts')->assertSuccessful();
+        $this->artisan('pawns:interests', ['--history' => true])->assertSuccessful();
+        $this->assertDatabaseCount('pawn_contracts', 0);
+        $this->assertDatabaseCount('pawn_interests', 0);
+        $this->assertSame(1000000, $this->register->balanceCents());
+
+        $this->travelTo(CarbonImmutable::parse('2028-03-01 09:30'));
+        $this->post(route('admin.pawns.approve', $pawn), ['draft_version' => 1])->assertSessionHasNoErrors();
+
+        $pawn->refresh();
+        $this->assertSame('2028-01-31', $pawn->disbursed_at->toDateString());
+        $this->assertSame('2028-01-31', $pawn->interest_paid_until->toDateString());
+        $this->assertSame('2028-03-31', $pawn->due_date->toDateString());
+        $this->assertSame('2028-03-01 09:30', $pawn->approved_at->format('Y-m-d H:i'));
+        $movement = $this->register->movements()->where('type', 'pawn_disbursement')->sole();
+        $this->assertSame('2028-03-01', $movement->occurred_at->toDateString());
+        $this->assertSame(918800, $this->register->balanceCents());
+        $this->assertDatabaseCount('pawn_contracts', 1);
+        $this->assertDatabaseCount('pawn_interests', 2);
+        $this->get(route('admin.pawns.show', $pawn))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('statement.interest_due', '141.92')->has('interests', 2)
+            ->where('interests.1.start_date', '2028-02-01')->where('interests.1.end_date', '2028-02-29')
+            ->where('interests.0.start_date', '2028-03-01')->where('interests.0.end_date', '2028-03-31')
+            ->where('interests.1.receipt', null)->where('interests.0.receipt', null));
+    }
+
     public function test_mixed_collateral_has_one_protected_pdf_unchanged_by_repayment(): void
     {
         Storage::fake(config('filesystems.default'));
@@ -664,8 +702,8 @@ class PawnServiceTest extends TestCase
         $response->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(PawnStatus::Forfeited, $pawn->fresh()->status);
         $this->assertDatabaseCount('inventory_items', 2);
-        $this->assertDatabaseHas('inventory_items', ['pawn_item_id' => $phone->id, 'sale_price' => '450', 'cost' => '356.14']);
-        $this->assertDatabaseHas('inventory_items', ['pawn_item_id' => $rings->id, 'sale_price' => '799', 'cost' => '455.86']);
+        $this->assertDatabaseHas('inventory_items', ['pawn_item_id' => $phone->id, 'origin' => 'pawn', 'sale_price' => '450', 'cost' => '356.14']);
+        $this->assertDatabaseHas('inventory_items', ['pawn_item_id' => $rings->id, 'origin' => 'pawn', 'sale_price' => '799', 'cost' => '455.86']);
         $this->assertSame('500.00', $phone->fresh()->appraised_value);
         $this->assertSame('640.00', $rings->fresh()->appraised_value);
         $this->assertSame(918800, $this->register->balanceCents());
@@ -865,18 +903,48 @@ class PawnServiceTest extends TestCase
         $this->assertSame(900000, $this->register->balanceCents());
     }
 
-    public function test_the_loan_date_cannot_be_in_the_future()
+    #[TestWith(['2026-12-09', 'La fecha del empeño no puede ser futura.'])]
+    #[TestWith(['2026-02-29', 'El campo fecha del empeño debe coincidir con el formato Y-m-d.'])]
+    #[TestWith(['', 'El campo fecha del empeño es obligatorio.'])]
+    public function test_registration_rejects_invalid_pawn_dates(string $date, string $message): void
     {
-        $this->post(route('admin.pawns.store'), [
-            'customer' => Customer::factory()->create()->code,
-            'term_months' => 1,
-            'disbursed_at' => '2026-12-09',
-            'items' => [[
-                'pawn_category_id' => PawnCategory::factory()->create()->id,
-                'description' => 'Samsung A54',
-                'appraised_value' => '2000',
-            ]],
-        ])->assertSessionHasErrors('disbursed_at');
+        $data = $this->registration(Customer::factory()->create()) + ['disbursed_at' => $date];
+
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasErrors(['disbursed_at' => $message]);
+
+        $this->assertDatabaseCount('pawns', 0);
+    }
+
+    public function test_editing_the_date_rejects_tomorrow_and_approval_uses_the_last_saved_date(): void
+    {
+        $data = $this->registration(Customer::factory()->create());
+        $this->post(route('admin.pawns.store'), $data + ['disbursed_at' => '2026-12-08'])->assertSessionHasNoErrors();
+        $pawn = Pawn::sole();
+        $edit = route('admin.pawns.update', $pawn);
+        $this->put($edit, $data + ['draft_version' => 1, 'disbursed_at' => '2026-12-09'])
+            ->assertSessionHasErrors(['disbursed_at' => 'La fecha del empeño no puede ser futura.']);
+        $this->assertSame('2026-12-08', $pawn->fresh()->proposed_date->toDateString());
+        $this->put($edit, $data + ['draft_version' => 1, 'disbursed_at' => '2026-10-31'])->assertSessionHasNoErrors();
+
+        $this->post(route('admin.pawns.approve', $pawn), ['draft_version' => 2])->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-10-31', $pawn->fresh()->disbursed_at->toDateString());
+        $this->assertDatabaseCount('pawn_interests', 2);
+    }
+
+    public function test_approval_rechecks_the_pending_date_before_disbursement(): void
+    {
+        $data = $this->registration(Customer::factory()->create()) + ['disbursed_at' => '2026-12-08'];
+        $this->post(route('admin.pawns.store'), $data)->assertSessionHasNoErrors();
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 23:59'));
+
+        $this->post(route('admin.pawns.approve', Pawn::sole()), ['draft_version' => 1])
+            ->assertSessionHasErrors(['pawn' => 'La fecha del empeño no puede ser futura. Editá el pendiente.']);
+
+        $this->assertSame(PawnStatus::Pending, Pawn::sole()->status);
+        $this->assertSame(1000000, $this->register->balanceCents());
+        $this->assertDatabaseCount('pawn_contracts', 0);
+        $this->assertDatabaseCount('pawn_interests', 0);
     }
 
     /** Celular Bs 300 al 10 % (30) + anillo Bs 512 al 8 % (40,96): el interés mensual es 70,96, no la tasa más alta. */

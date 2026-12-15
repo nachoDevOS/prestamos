@@ -344,9 +344,9 @@ function MetalPrices({
                             }}
                             placeholder={`Ej: ${example}`}
                             aria-label={`Nuevo ${gradeName} (${range.min} a ${range.max})`}
-                            className="num h-8 w-24"
+                            className="num w-24 max-md:h-11"
                         />
-                        <Button type="button" variant="outline" size="sm" onClick={add}>
+                        <Button type="button" variant="outline" onClick={add}>
                             <Plus /> Agregar
                         </Button>
                     </div>

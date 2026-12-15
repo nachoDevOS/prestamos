@@ -154,7 +154,7 @@ export function PayLoanDialog({ open, onClose, url, summary, installmentAmount, 
                         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                             Cancelar
                         </Button>
-                        <Button type="submit" variant="success" size="lg" disabled={busy || toNumber(data.amount) <= 0}>
+                        <Button type="submit" variant="success" disabled={busy || toNumber(data.amount) <= 0}>
                             {busy && <LoaderCircle className="animate-spin" />}
                             {locating ? 'Obteniendo ubicación…' : `Cobrar ${money(data.amount)}`}
                         </Button>

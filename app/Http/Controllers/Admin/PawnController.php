@@ -97,8 +97,10 @@ class PawnController extends Controller
     private function form(?Pawn $pawn = null): Response
     {
         return Inertia::render('admin/pawns/create', [
+            'today' => today()->toDateString(),
             'draft' => $pawn ? [
                 ...$pawn->only(['code', 'term_months', 'storage_location', 'notes', 'draft_version']),
+                'disbursed_at' => $pawn->proposed_date?->toDateString(),
                 'customer' => [...$pawn->customer->only(['code', 'full_name', 'document', 'photo_thumb', 'full_phone']), 'active_loans' => []],
                 'items' => $pawn->items->map(fn (PawnItem $item) => [
                     ...$item->only(['id', 'description', 'features', 'loan_amount']),
@@ -137,7 +139,7 @@ class PawnController extends Controller
             'customer' => ['required', 'string', Customer::publicCodeRule(Customer::where('is_active', true))],
             'principal' => ['required', 'numeric', 'min:1'],
             'term_months' => ['required', 'integer', 'min:1', 'max:24'],
-            'disbursed_at' => ['prohibited'],
+            'disbursed_at' => ['sometimes', 'bail', 'required', 'date_format:Y-m-d', 'after_or_equal:1000-01-01', 'before_or_equal:'.today()->toDateString()],
             'draft_version' => [Rule::requiredIf($pawn !== null), 'integer', 'min:1'],
             'items.*.id' => ['nullable', 'integer', 'distinct'],
             'items.*.remove_photo' => ['nullable', 'boolean'],
@@ -155,8 +157,10 @@ class PawnController extends Controller
             'items.*.appraised_value' => ['required', 'numeric', 'min:1'],
             'items.*.loan_amount' => ['required', 'numeric', 'min:0.01'],
             'items.*.photo' => ['nullable', 'image', 'max:4096'],
-        ], [], [
-            'customer' => 'cliente', 'principal' => 'monto a prestar', 'term_months' => 'plazo', 'disbursed_at' => 'fecha del préstamo',
+        ], [
+            'disbursed_at.before_or_equal' => 'La fecha del empeño no puede ser futura.',
+        ], [
+            'customer' => 'cliente', 'principal' => 'monto a prestar', 'term_months' => 'plazo', 'disbursed_at' => 'fecha del empeño',
             'items' => 'prendas', 'items.*.description' => 'descripción', 'items.*.appraised_value' => 'avalúo', 'items.*.loan_amount' => 'monto a prestar',
             'items.*.pawn_category_id' => 'categoría', 'items.*.weight_grams' => 'peso', 'items.*.silver_purity' => 'ley de la plata', 'items.*.photo' => 'foto',
         ]);
@@ -216,6 +220,7 @@ class PawnController extends Controller
             'pawn' => [
                 ...$this->row($pawn),
                 ...$pawn->only(['appraised_total', 'principal', 'principal_balance', 'monthly_interest_rate', 'term_months', 'grace_days', 'storage_location', 'notes', 'redeemed_at', 'forfeited_at', 'created_at']),
+                'proposed_date' => $pawn->proposed_date?->toDateString(),
                 'disbursed_at' => $pawn->disbursed_at?->toDateString(),
                 'interest_paid_until' => $pawn->interest_paid_until?->toDateString(),
                 'registered_by' => $pawn->registeredBy?->name,
@@ -306,7 +311,7 @@ class PawnController extends Controller
     {
         $this->pawns->forfeit($pawn, $request->validated('sale_prices'));
 
-        return back()->with('success', "Empeño {$pawn->number} cerrado. Encontrá las prendas en Inventario y ventas.");
+        return back()->with('success', "Empeño {$pawn->number} cerrado. Encontrá las prendas en Inventario.");
     }
 
     public function receipt(Pawn $pawn, PawnPayment $payment): Response

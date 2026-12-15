@@ -49,107 +49,368 @@ Cuando entras a `http://127.0.0.1:8000/dashboard` pasa esto:
 
 ## 3. Mapa de carpetas
 
-El proyecto está separado en **dos mundos**, en el backend y en el frontend:
-
-- **admin** → el panel interno (con login): dashboard, usuarios, roles, ajustes.
-- **public** → el sitio público (sin login). **Todavía no existe**: sus carpetas están listas para cuando se implemente.
-- Lo que usan los dos (login, logo, avisos, botones…) va en carpetas **compartidas**, así nada se repite.
+El panel interno vive en `admin`. La aplicación móvil del cobrador usa `field`. Comparten autenticación, servicios de negocio y componentes básicos. La raíz del sitio redirige al tablero.
 
 ### Backend (Laravel)
 
-```
+```text
 app/
+├── Console/
+│   └── Commands/
+│       ├── GeneratePawnContracts.php             → reconstrucción de contratos históricos
+│       ├── RefreshLateFees.php                   → actualización de la mora de préstamos
+│       ├── RefreshPawnInterests.php              → generación de períodos mensuales de empeños
+│       └── SyncPermissions.php                   → sincronización del catálogo de permisos
+├── Enums/
+│   ├── AddressType.php                           → clases de dirección del cliente
+│   ├── CashMovementType.php                      → conceptos de entrada y salida de caja
+│   ├── CashRegisterStatus.php                    → estados de apertura y cierre
+│   ├── Concerns/
+│   │   └── HasOptions.php                        → opciones de los enumerados para selectores
+│   ├── InventoryOrigin.php                       → origen Empeño o Manual y color de etiqueta
+│   ├── InventoryStatus.php                       → disponibilidad o venta del artículo
+│   ├── LateFeeType.php                           → recargo fijo o porcentual por mora
+│   ├── LoanStatus.php                            → estados y colores del préstamo
+│   ├── PawnCategoryKind.php                      → clase de prenda y campos específicos
+│   ├── PawnItemStatus.php                        → estado de custodia de la prenda
+│   ├── PawnPaymentType.php                       → tipo de cobro del empeño
+│   ├── PawnStatus.php                            → estados y colores del empeño
+│   ├── PaymentFrequency.php                      → frecuencia de cuotas y avance de fechas
+│   ├── PaymentMethod.php                         → efectivo, QR o mixto
+│   └── VisitResult.php                           → resultado y color de la visita
 ├── Http/
 │   ├── Controllers/
-│   │   ├── Admin/                           → 🔒 PANEL
-│   │   │   ├── DashboardController.php      → datos del dashboard
-│   │   │   ├── UserController.php           → listar / crear / editar / eliminar usuarios
-│   │   │   ├── RoleController.php           → roles y permisos (crear, editar permisos, eliminar)
-│   │   │   └── Settings/                    → perfil y contraseña del usuario logueado
-│   │   ├── Auth/                            → login, registro, recuperar contraseña (compartido)
-│   │   └── Public/                          → 🌐 SITIO PÚBLICO (crear cuando se implemente)
-│   ├── Requests/                            → VALIDACIÓN de formularios (Form Requests)
-│   │   ├── Admin/StoreUserRequest.php       → reglas de "Nuevo usuario"
-│   │   ├── Admin/UpdateUserRequest.php      → reglas de "Editar usuario" (+ no quitarte tu rol)
-│   │   ├── Admin/RoleRequest.php            → reglas del formulario de rol (solo permisos del catálogo)
-│   │   ├── Admin/Settings/ProfileUpdateRequest.php → reglas de "Mi perfil"
-│   │   └── Auth/LoginRequest.php            → login (bloquea inactivos y guarda el último acceso)
-│   └── Middleware/HandleInertiaRequests.php → datos que reciben TODAS las páginas (usuario, permisos, avisos)
-├── Policies/UserPolicy.php             → reglas sobre usuarios: permiso del rol + "no te elimines a ti mismo",
-│                                         "solo un Super Admin toca a otro Super Admin"
-├── Support/PermissionCatalog.php       → lee el catálogo de permisos de config/roles.php
-├── Console/Commands/SyncPermissions.php → php artisan permissions:sync (catálogo → base de datos)
+│   │   ├── Admin/
+│   │   │   ├── CashRegisterController.php        → consulta, apertura, movimientos y cierre de cajas
+│   │   │   ├── CollectionRouteController.php     → zonas de cobranza y responsables
+│   │   │   ├── CustomerAddressController.php     → altas, cambios y bajas de direcciones
+│   │   │   ├── CustomerController.php            → lista, búsqueda, ficha y registro de clientes
+│   │   │   ├── DashboardController.php           → indicadores de cartera, mora, caja y cobranza
+│   │   │   ├── ExampleController.php             → productos y ventas de demostración
+│   │   │   ├── InventoryController.php           → listado, precios, registro y baja manual
+│   │   │   ├── LoanController.php                → cotización, solicitud, aprobación, desembolso, pagos y recibos
+│   │   │   ├── LoanProductController.php         → tipos de préstamo y condiciones
+│   │   │   ├── MonitorController.php             → ubicaciones y actividad de cobradores
+│   │   │   ├── PawnCategoryController.php        → categorías de prenda y sus parámetros
+│   │   │   ├── PawnController.php                → pendientes, aprobación, contrato, cobros, ajustes y adjudicación
+│   │   │   ├── ReportController.php              → informes por período y exportación CSV
+│   │   │   ├── RoleController.php                → roles y asignación de permisos
+│   │   │   ├── SaleController.php                → punto de venta, búsquedas, cobro, historial y recibos
+│   │   │   ├── SettingController.php             → configuración de la empresa, metales y feriados
+│   │   │   ├── Settings/
+│   │   │   │   ├── PasswordController.php        → cambio de contraseña de la cuenta
+│   │   │   │   └── ProfileController.php         → consulta y edición del perfil
+│   │   │   ├── SettlementController.php          → consulta y recepción de rendiciones
+│   │   │   └── UserController.php                → cuentas, activación y permisos de gestión
+│   │   ├── Auth/
+│   │   │   └── …                                 → autenticación, registro y recuperación de acceso
+│   │   ├── Controller.php                        → paginación y guardado común de imágenes
+│   │   ├── Field/
+│   │   │   └── CollectorController.php           → ruta móvil, GPS, visitas, cobros y recibos
+│   │   └── StorageController.php                 → procesamiento y almacenamiento de fotos
+│   ├── Middleware/
+│   │   └── HandleInertiaRequests.php             → usuario, permisos y avisos compartidos con React
+│   └── Requests/
+│       ├── Admin/
+│       │   ├── AdjustPawnInterestRequest.php     → período, importe y motivo del ajuste
+│       │   ├── CustomerRequest.php               → identidad, contacto y foto del cliente
+│       │   ├── InventoryItemRequest.php          → categoría activa, importes, cantidad y foto
+│       │   ├── LoanProductRequest.php            → condiciones del tipo de préstamo
+│       │   ├── PawnCategoryRequest.php           → datos y parámetros de la categoría
+│       │   ├── RoleRequest.php                   → nombre y permisos válidos del rol
+│       │   ├── Settings/
+│       │   │   └── ProfileUpdateRequest.php      → datos del perfil personal
+│       │   ├── StoreUserRequest.php              → alta de una cuenta
+│       │   ├── TransferPawnToInventoryRequest.php → precios de las prendas al adjudicar
+│       │   └── UpdateUserRequest.php             → cambios de cuenta y restricciones de rol
+│       └── Auth/
+│           └── LoginRequest.php                  → credenciales, estado y último acceso
 ├── Models/
-│   ├── Concerns/Auditable.php          → ⭐ REGLA: eliminación lógica + quién registró / quién eliminó
-│   ├── User.php                        → usuario (rol con Spatie: $user->role, $user->can('usuarios.ver'))
-│   └── Role.php / Permission.php       → roles y permisos de Spatie con la regla de eliminación lógica
-└── Providers/AppServiceProvider.php    → Super Admin con acceso total (Gate::before) + $table->auditable()
+│   ├── CashMovement.php                          → entrada o salida de caja con su origen
+│   ├── CashRegister.php                          → caja de un usuario, estado y saldos
+│   ├── Code.php                                  → identificador público polimórfico
+│   ├── CollectionRoute.php                       → zona y cobrador asignado
+│   ├── CollectionVisit.php                       → visita al cliente y resultado
+│   ├── CollectorLocation.php                     → posición comunicada por el cobrador
+│   ├── CollectorSettlement.php                   → rendición del efectivo cobrado
+│   ├── Concerns/
+│   │   ├── Auditable.php                         → registro del autor, baja lógica y restauración
+│   │   ├── HasPaymentSplit.php                   → lectura de importes en efectivo y QR
+│   │   └── HasPublicCode.php                     → generación y resolución del código público
+│   ├── Customer.php                              → identidad, contacto y operaciones del cliente
+│   ├── CustomerAddress.php                       → lugar de visita con ubicación y referencias
+│   ├── Holiday.php                               → día excluible del calendario de cobro
+│   ├── InventoryItem.php                         → unidad o lote a la venta con origen y precio
+│   ├── Loan.php                                  → capital, saldo y estado del préstamo
+│   ├── LoanInstallment.php                       → cuota, vencimiento, mora y pagos acumulados
+│   ├── LoanPayment.php                           → recibo de cobro de un préstamo
+│   ├── LoanPaymentAllocation.php                 → distribución del pago entre cuotas
+│   ├── LoanProduct.php                           → condiciones de un tipo de préstamo
+│   ├── Pawn.php                                  → contrato de empeño, capital y estado
+│   ├── PawnCategory.php                          → categoría, tasas y características de la prenda
+│   ├── PawnContract.php                          → archivo histórico del contrato emitido
+│   ├── PawnInterest.php                          → período mensual de interés por empeño
+│   ├── PawnInterestAdjustment.php                → cambio de interés con motivo y responsable
+│   ├── PawnItem.php                              → prenda recibida, avalúo, foto y custodia
+│   ├── PawnPayment.php                           → cobro de interés o rescate
+│   ├── Permission.php                            → permiso de Spatie con auditoría
+│   ├── Role.php                                  → rol de Spatie con auditoría
+│   ├── Sale.php                                  → comprador, total, descuento y forma de pago
+│   ├── SaleItem.php                              → artículo y precio al momento de la venta
+│   ├── Sequence.php                              → numeración correlativa por documento
+│   ├── Setting.php                               → parámetros vigentes del negocio
+│   └── User.php                                  → cuenta, autenticación y roles
+├── Policies/
+│   └── UserPolicy.php                            → protección de la propia cuenta y del Super Admin
+├── Providers/
+│   └── AppServiceProvider.php                    → acceso del Super Admin y columnas de auditoría
+├── Services/
+│   ├── CashRegisterService.php                   → apertura, pagos, saldos por medio y arqueo
+│   ├── InventoryService.php                      → registro por unidad, edición y baja bajo bloqueo
+│   ├── LoanCalculator.php                        → cotización, reparto y vencimientos de cuotas
+│   ├── LoanService.php                           → ciclo del préstamo, mora, cobros y anulaciones
+│   ├── PawnContractService.php                   → emisión del contrato PDF y miniaturas
+│   ├── PawnInterestSchedule.php                  → cortes mensuales, generación y saldo de intereses
+│   ├── PawnService.php                           → aprobación, custodia, intereses, rescate y adjudicación
+│   ├── SaleService.php                           → control del carrito y cobro transaccional
+│   └── SettlementService.php                     → efectivo pendiente y rendición en caja
+└── Support/
+    ├── ExampleData.php                           → datos para las pantallas de ejemplo
+    ├── Geo.php                                   → distancias y punto más cercano
+    ├── Money.php                                 → centavos, formato en Bs e importes en literal
+    ├── PaymentSplit.php                          → validación y desglose de efectivo y QR
+    ├── PermissionCatalog.php                     → lectura del catálogo y matriz de permisos
+    ├── SalePrice.php                             → validación del precio entero y sugerencia por avalúo
+    └── Weekdays.php                              → días de la semana para la cobranza
+```
 
-bootstrap/app.php  → páginas de error con diseño (403, 404, 500) y sesión expirada (419)
-config/inertia.php → dónde buscar las páginas de React (resources/js/pages)
-config/roles.php   → ⭐ CATÁLOGO DE PERMISOS: módulos, acciones y roles iniciales (ver sección 8)
-config/permission.php → configuración del paquete spatie/laravel-permission (casi nunca se toca)
-lang/es/           → traducciones al español de Laravel (validación, login, contraseñas, paginación)
+### Rutas y configuración
 
+```text
 routes/
-├── web.php        → 🌐 rutas del SITIO PÚBLICO (por ahora solo "/" → manda al panel) + carga las otras dos
-├── admin.php      → 🔒 rutas del PANEL (dashboard, ajustes, /admin/users, /admin/roles)
-│                     cada ruta pide su permiso: ->middleware('can:usuarios.ver')
-└── auth.php       → rutas de login / registro / recuperar contraseña
+├── admin.php                                     → rutas del panel y permisos por operación
+├── auth.php                                      → ingreso, registro, verificación y recuperación de cuenta
+├── console.php                                   → tareas diarias de mora e intereses
+├── field.php                                     → aplicación móvil del cobrador y ubicación
+└── web.php                                       → redirección inicial y carga de rutas web
+```
 
-database/
-├── migrations/    → estructura de las tablas: una migración create_* por tabla, con todas sus columnas
-└── seeders/DatabaseSeeder.php → admin@admin.com / password + 48 usuarios de ejemplo
-
-tests/Feature/
-├── Admin/         → pruebas del panel (usuarios, roles y permisos, ajustes)
-└── Auth/          → pruebas de login / registro
+```text
+bootstrap/app.php              → rutas, middleware y páginas de error
+config/inertia.php             → ubicación de las páginas Inertia
+config/roles.php               → catálogo de permisos y roles iniciales (§8)
+config/permission.php          → modelos y opciones de Spatie
+database/migrations/           → estructura y migraciones de datos
+database/seeders/              → carga inicial y datos de ejemplo
+lang/es/                       → mensajes en español
 ```
 
 ### Frontend (React) — `resources/js/`
 
-```
+```text
 resources/js/
-├── app.tsx                  → punto de entrada: arranca React. Casi nunca se toca.
-│
-├── pages/                   → 📄 PANTALLAS. Una por cada Inertia::render(...)
-│   ├── admin/               → 🔒 PANEL
-│   │   ├── dashboard.tsx
-│   │   ├── users/index.tsx
-│   │   ├── roles/           (index = lista de roles · form = crear / editar con la tabla de permisos)
-│   │   └── settings/        (profile, password, appearance)
-│   ├── auth/                → login, register, forgot-password… (compartido)
-│   ├── public/              → 🌐 SITIO PÚBLICO (vacío, listo para cuando se implemente)
-│   └── error.tsx            → página de error 403 / 404 / 500 (compartida)
-│
-├── components/              → 🧩 PIEZAS que se usan para armar las pantallas
-│   ├── ui/                  → piezas básicas compartidas de shadcn/ui como Button, Input, Dialog y Select
-│   ├── shared/              → piezas propias que usan admin Y público: logo, avisos, paginación,
-│   │                          campo de contraseña, mensaje de error de un campo, enlace
-│   ├── admin/               → 🔒 piezas SOLO del panel
-│   │   ├── layout/          → menú lateral, barra superior, buscador Ctrl+K, menú del usuario
-│   │   ├── common/          → título de página, barra de tablas (Mostrar N + buscador), insignias, avatar,
-│   │   │                      botones de acción de tablas,
-│   │   │                      color de cada rol en gráficos (role-colors.ts)
-│   │   ├── dashboard/       → indicadores, gráficos, últimos usuarios
-│   │   ├── users/           → tabla, buscador, modales de crear / editar / eliminar
-│   │   ├── roles/           → tabla de casillas de permisos, modal de eliminar rol
-│   │   └── settings/        → selector de tema
-│   └── public/              → 🌐 piezas SOLO del sitio público (vacío por ahora)
-│
-├── layouts/                 → 🖼️ MARCOS que envuelven las páginas
-│   ├── admin/admin-layout.tsx    → menú lateral + barra superior (todas las páginas del panel)
-│   ├── admin/settings-layout.tsx → menú de "Ajustes" (Perfil, Contraseña, Apariencia)
-│   └── auth/auth-layout.tsx      → login / registro (pantalla dividida)
-│
-├── hooks/                   → 🪝 funciones reutilizables con lógica (modo oscuro, detectar móvil, iniciales)
-│   └── use-can.ts           → const can = useCan();  can('usuarios.crear') → true / false
-├── lib/                     → 🔧 utilidades sin diseño (compartidas)
-│   ├── utils.ts             → cn(): combina clases de Tailwind
-│   └── format.ts            → formatDate(), relativeTime(), greeting()
-└── types/                   → 🏷️ "formas" de los datos (qué campos tiene un User, etc.)
-    ├── index.ts             → tipos generales (User, Paginated, SharedData...)
-    └── admin/               → tipos del panel (dashboard, users, roles)
+├── app.tsx                                       → inicio de React e Inertia
+├── components/
+│   ├── admin/
+│   │   ├── common/
+│   │   │   ├── confirm-dialog.tsx                → confirmación de acciones y solicitud de motivo
+│   │   │   ├── country-flag.tsx                  → bandera del país
+│   │   │   ├── data-table.tsx                    → tablas que se adaptan a tarjetas y detalle de campos
+│   │   │   ├── errors-alert.tsx                  → errores de operación y aviso de caja cerrada
+│   │   │   ├── field.tsx                         → etiqueta, ayuda, validación e interruptor
+│   │   │   ├── google-map.tsx                    → mapa base de Google
+│   │   │   ├── heading-small.tsx                 → título de subsección
+│   │   │   ├── location-picker.tsx               → selección de ubicación en el mapa
+│   │   │   ├── page-header.tsx                   → título y acciones de una pantalla
+│   │   │   ├── payment-method-field.tsx          → medio de pago y distribución del importe
+│   │   │   ├── phone-input.tsx                   → teléfono y prefijo internacional
+│   │   │   ├── points-map.tsx                    → mapa con varios marcadores
+│   │   │   ├── role-colors.ts                    → colores por rol para gráficos
+│   │   │   ├── row-actions.tsx                   → acciones y detalle de una fila
+│   │   │   ├── segmented.tsx                     → opciones en botones agrupados
+│   │   │   ├── simple-select.tsx                 → selector de opciones y filtro general
+│   │   │   ├── stat-card.tsx                     → indicadores en tarjetas
+│   │   │   ├── table-toolbar.tsx                 → buscador, filtros y tamaño de página
+│   │   │   ├── tone-badge.tsx                    → etiqueta de color para estados y origen
+│   │   │   └── user-badges.tsx                   → insignias de rol y estado de la cuenta
+│   │   ├── customers/
+│   │   │   ├── customer-avatar.tsx               → foto o iniciales del cliente
+│   │   │   ├── customer-detail-dialog.tsx        → ventana de consulta de cliente
+│   │   │   ├── customer-form-dialog.tsx          → formulario de alta y edición
+│   │   │   ├── customer-photo-field.tsx          → cámara, archivo y vista previa para clientes e inventario
+│   │   │   └── customer-row-detail.tsx           → información ampliada de una fila de cliente
+│   │   ├── dashboard/
+│   │   │   ├── collection-chart.tsx              → serie diaria de cobranza
+│   │   │   ├── panel.tsx                         → contenedor con cabecera para bloques del panel
+│   │   │   ├── recent-users.tsx                  → listado de usuarios recientes
+│   │   │   ├── registrations-chart.tsx           → gráfico de registros
+│   │   │   ├── roles-donut.tsx                   → gráfico circular por rol
+│   │   │   └── stat-card.tsx                     → indicador del tablero
+│   │   ├── examples/
+│   │   │   ├── data.ts                           → datos de demostración
+│   │   │   └── example-parts.tsx                 → componentes de apoyo de los ejemplos
+│   │   ├── layout/
+│   │   │   ├── admin-header.tsx                  → barra superior del panel
+│   │   │   ├── admin-sidebar.tsx                 → menú lateral
+│   │   │   ├── breadcrumbs.tsx                   → ruta de navegación
+│   │   │   ├── command-menu.tsx                  → buscador de acciones con Ctrl+K
+│   │   │   ├── nav-main.tsx                      → enlaces principales
+│   │   │   ├── nav-user.tsx                      → acceso al menú de cuenta
+│   │   │   ├── navigation.ts                     → secciones, rutas y permisos del menú
+│   │   │   ├── user-info.tsx                     → identidad del usuario
+│   │   │   └── user-menu-content.tsx             → opciones personales y salida
+│   │   ├── lending/
+│   │   │   ├── customer-picker.tsx               → buscador y selección de cliente
+│   │   │   ├── denomination-counter.tsx          → conteo de efectivo por denominación
+│   │   │   ├── installments-table.tsx            → detalle del calendario de cuotas
+│   │   │   ├── kind-icon.tsx                     → ícono según la clase de prenda
+│   │   │   ├── manual-inventory-dialog.tsx       → alta y edición manual con foto y margen por unidad
+│   │   │   ├── map-helpers.ts                    → marcadores de lugares, cobros y visitas
+│   │   │   ├── pawn-interest-adjustment.tsx      → formulario de ajuste mensual de interés
+│   │   │   ├── pawn-item-row.tsx                 → datos y foto de una prenda
+│   │   │   ├── pay-loan-dialog.tsx               → cobro de préstamo
+│   │   │   ├── print-pawn-contract.tsx           → apertura e impresión del contrato
+│   │   │   ├── progress-bar.tsx                  → barra de avance
+│   │   │   ├── route-tag.tsx                     → etiqueta de zona de cobranza
+│   │   │   ├── sale-price-field.tsx              → precio en bolivianos enteros
+│   │   │   └── weekday-picker.tsx                → días habilitados para cobrar
+│   │   ├── roles/
+│   │   │   ├── delete-role-dialog.tsx            → confirmación de baja de rol
+│   │   │   └── permission-matrix.tsx             → casillas de permisos por módulo y acción
+│   │   ├── sales/
+│   │   │   ├── cart.tsx                          → resultados y líneas del carrito con origen y precio
+│   │   │   ├── checkout.tsx                      → comprador, descuento y confirmación de venta
+│   │   │   ├── payment-fields.tsx                → medio de pago, importes y vuelto
+│   │   │   ├── sale-done-banner.tsx              → aviso de cobro y acceso al recibo
+│   │   │   └── search-picker.tsx                 → búsqueda de artículos o clientes con teclado
+│   │   ├── settings/
+│   │   │   └── appearance-tabs.tsx               → selección del tema visual
+│   │   └── users/
+│   │       ├── delete-user-dialog.tsx            → confirmación de baja de cuenta
+│   │       ├── sort-header.tsx                   → encabezado con ordenamiento
+│   │       ├── user-form-dialog.tsx              → alta y edición de cuenta
+│   │       ├── users-table.tsx                   → filas y acciones de usuarios
+│   │       └── users-toolbar.tsx                 → búsqueda y filtros de usuarios
+│   ├── shared/
+│   │   └── …                                     → logo, paginación, avisos y campos compartidos
+│   └── ui/
+│       └── …                                     → controles básicos como Button, Dialog, Input y Select
+├── hooks/
+│   ├── use-can.ts                                → consulta de permisos en pantalla
+│   └── use-filters.ts                            → filtros y paginación en la URL
+├── layouts/
+│   ├── admin/
+│   │   ├── admin-layout.tsx                      → marco del panel interno
+│   │   └── settings-layout.tsx                   → navegación de ajustes personales
+│   ├── auth/
+│   │   └── auth-layout.tsx                       → marco de autenticación
+│   └── field/
+│       └── field-layout.tsx                      → marco móvil para cobranza
+├── lib/
+│   ├── format.ts                                 → fechas y textos de presentación
+│   ├── google-maps.ts                            → carga de mapas
+│   ├── money.ts                                  → formato de Bs y suma en centavos
+│   ├── storage.ts                                → direcciones de fotos almacenadas
+│   └── utils.ts                                  → combinación de clases CSS
+├── pages/
+│   ├── admin/
+│   │   ├── cash/
+│   │   │   ├── index.tsx                         → listado y apertura de cajas
+│   │   │   └── show.tsx                          → saldos, movimientos y cierre de una caja
+│   │   ├── catalogs/
+│   │   │   ├── loan-products.tsx                 → gestión de tipos de préstamo
+│   │   │   └── pawn-categories.tsx               → gestión de categorías y características de prendas
+│   │   ├── configuration/
+│   │   │   └── index.tsx                         → empresa, precios de metales y feriados
+│   │   ├── customers/
+│   │   │   ├── index.tsx                         → búsqueda y mantenimiento de clientes
+│   │   │   └── show.tsx                          → ficha, direcciones, mapa y operaciones del cliente
+│   │   ├── dashboard.tsx                         → resumen de cartera, caja, cobranza y empeños
+│   │   ├── examples/
+│   │   │   ├── components.tsx                    → muestrario de componentes
+│   │   │   ├── form.tsx                          → formulario de demostración
+│   │   │   ├── products.tsx                      → catálogo de productos de ejemplo
+│   │   │   ├── sales.tsx                         → ventas de demostración
+│   │   │   └── tasks.tsx                         → tareas de ejemplo
+│   │   ├── inventory/
+│   │   │   └── index.tsx                         → origen, filtros, alta manual, precios, bajas y selección para venta
+│   │   ├── loans/
+│   │   │   ├── create.tsx                        → cotización y solicitud de préstamo
+│   │   │   ├── index.tsx                         → cartera y filtros de préstamos
+│   │   │   └── show.tsx                          → cuotas, cobros, visitas y decisiones sobre el préstamo
+│   │   ├── monitor/
+│   │   │   └── index.tsx                         → mapa y actividad de cobradores
+│   │   ├── pawns/
+│   │   │   ├── create.tsx                        → registro y edición de empeños pendientes
+│   │   │   ├── index.tsx                         → búsqueda por estado y pases a inventario
+│   │   │   └── show.tsx                          → aprobación, contrato, intereses, rescate y adjudicación
+│   │   ├── receipt.tsx                           → vista imprimible de recibos
+│   │   ├── reports/
+│   │   │   └── index.tsx                         → consulta y exportación de informes
+│   │   ├── roles/
+│   │   │   ├── form.tsx                          → alta y edición de roles
+│   │   │   └── index.tsx                         → listado y baja de roles
+│   │   ├── routes/
+│   │   │   └── index.tsx                         → zonas y asignación de cobradores
+│   │   ├── sales/
+│   │   │   ├── index.tsx                         → historial de ventas y acceso a recibos
+│   │   │   └── pos.tsx                           → búsqueda, carrito y cobro en el punto de venta
+│   │   ├── settings/
+│   │   │   ├── appearance.tsx                    → preferencias de tema
+│   │   │   ├── password.tsx                      → cambio de contraseña
+│   │   │   └── profile.tsx                       → edición del perfil
+│   │   ├── settlements/
+│   │   │   └── index.tsx                         → efectivo pendiente y recepción de rendiciones
+│   │   └── users/
+│   │       └── index.tsx                         → administración de cuentas del panel
+│   ├── auth/
+│   │   └── …                                     → ingreso, registro y recuperación de acceso
+│   ├── error.tsx                                 → página de error compartida
+│   └── field/
+│       ├── index.tsx                             → recorrido diario del cobrador
+│       └── loan.tsx                              → ficha, visita y cobro en campo
+└── types/
+    ├── admin/
+    │   ├── customers.ts                          → fichas y formularios de cliente
+    │   ├── dashboard.ts                          → datos del tablero
+    │   ├── lending.ts                            → operaciones, inventario y ventas
+    │   ├── roles.ts                              → roles y permisos
+    │   └── users.ts                              → administración de usuarios
+    └── index.ts                                  → usuario, paginación y datos de sesión
+```
+
+### Pruebas de funcionalidad
+
+```text
+tests/Feature/
+├── Admin/
+│   ├── CustomerManagementTest.php                → gestión, validaciones, fotos y permisos de clientes
+│   ├── ExamplePagesTest.php                      → acceso y operaciones en páginas de ejemplo
+│   ├── ProfessionalFeaturesTest.php              → protección del rol, traducciones y página de error
+│   ├── RolesAndPermissionsTest.php               → gestión y restricciones de roles y permisos
+│   ├── Settings/
+│   │   ├── PasswordUpdateTest.php                → cambio de contraseña
+│   │   └── ProfileUpdateTest.php                 → actualización de perfil
+│   └── UserManagementTest.php                    → administración, estado y permisos de cuentas
+├── Auth/
+│   ├── AuthenticationTest.php                    → ingreso y cierre de sesión
+│   ├── EmailVerificationTest.php                 → verificación de correo
+│   ├── PasswordConfirmationTest.php              → confirmación de contraseña
+│   ├── PasswordResetTest.php                     → recuperación de contraseña
+│   └── RegistrationTest.php                      → registro de cuentas
+├── DashboardTest.php                             → acceso autenticado al tablero
+├── ExampleTest.php                               → redirección de la página inicial
+├── Lending/
+│   ├── InventoryManualTest.php                   → origen, permisos, foto, auditoría, baja y venta manual
+│   ├── InventorySaleTest.php                     → búsquedas, carrito, cobros, permisos e historial
+│   ├── LendingScreensTest.php                    → acceso y datos de pantallas operativas
+│   ├── LoanServiceTest.php                       → ciclo del préstamo, cuotas, mora, cobros y caja
+│   ├── MetalPricesSettingTest.php                → configuración de precios de metales
+│   ├── PawnServiceTest.php                       → pendientes, contratos, intereses, pagos y adjudicación
+│   └── PaymentMethodTest.php                     → formas de pago y saldos de caja
+├── PublicCodeTest.php                            → unicidad, resolución y restauración de códigos
+├── SeoTest.php                                   → metadatos de acceso e indexación de páginas privadas
+└── SoftDeleteRuleTest.php                        → auditoría y borrado lógico en tablas y modelos
 ```
 
 **¿Dónde pongo un archivo nuevo?** Pregúntate:
@@ -319,6 +580,12 @@ Listo. Si `npm run dev` está corriendo, el navegador se actualiza solo.
 
 Usá [DialogContent](resources/js/components/ui/dialog.tsx) para ventanas y [SheetContent](resources/js/components/ui/sheet.tsx) para paneles modales. Ambos conservan el contenido al hacer clic o tocar fuera. Mantené visible la X para poder cerrar desde el celular. Escape, Cancelar y las acciones que completan el flujo siguen disponibles según el estado del formulario. Cada pantalla puede impedir el cierre mientras guarda.
 
+### Tamaño de los botones del panel
+
+Usá [Button](resources/js/components/ui/button.tsx) con su tamaño predeterminado para las acciones con texto, incluidos los enlaces con `asChild`. La referencia es **Nuevo empeño**. La variable `--button-height` en [app.css](resources/css/app.css) toma los 32 px de `--spacing-control` y pasa a 44 px por debajo de 48 rem. El texto mide 13 px y los íconos 16 px. El ancho se ajusta al contenido o al espacio del formulario.
+
+Elegí el color con `variant` y evitá redefinir la altura o el tamaño de letra en cada pantalla. Para un botón cuadrado usá `size="icon"` con una etiqueta accesible. Las acciones de tabla conservan su formato compacto.
+
 ### Acciones de los listados
 
 En `resources/js/components/admin/common/row-actions.tsx`, agrupá los botones con `RowActions` al final de la fila, bajo la cabecera **Acciones**. Seguí el diseño de Empeños con íconos de 16 px en botones de 32 px.
@@ -419,41 +686,45 @@ en **producción** (`APP_DEBUG=false`) se muestra la página con diseño.
 
 ## 8. Roles y permisos
 
-Se usa el paquete [spatie/laravel-permission](https://spatie.be/docs/laravel-permission). La idea:
+El panel asigna un rol por cuenta. Cada permiso combina el módulo y la acción con un punto, por ejemplo `inventario.crear`. El tablero y los ajustes personales están disponibles para quienes inician sesión.
 
-```
-USUARIO ──tiene UN──► ROL ──tiene VARIOS──► PERMISOS
-Ana                   Supervisor            usuarios.ver
-```
+### Catálogo de módulos y acciones
 
-### Los permisos salen de un catálogo: `config/roles.php`
+[El catálogo](config/roles.php) define las acciones de cada fila de la matriz. La tabla incluye todas las combinaciones disponibles.
 
-Cada permiso es **módulo.acción**. El catálogo dice qué módulos existen y qué acciones tiene cada uno:
-
-| Módulo | Ver | Crear | Editar | Eliminar |
-|---|:-:|:-:|:-:|:-:|
-| `usuarios` | ✔ | ✔ | ✔ (incluye activar/desactivar) | ✔ |
-| `roles` | ✔ | ✔ | ✔ | ✔ |
-
-El **Dashboard** y **Mis ajustes** no piden permiso: los ve cualquiera que inicie sesión.
-
-Después de cambiar el catálogo corre:
-
-```bash
-php artisan permissions:sync   # crea los permisos nuevos y elimina (lógicamente) los que quitaste
-```
+| Módulo | Acciones |
+|---|---|
+| `prestamos` | `ver`, `crear`, `aprobar`, `desembolsar`, `cobrar`, `anular` |
+| `empenos` | `ver`, `crear`, `editar`, `eliminar`, `aprobar`, `cobrar`, `ajustar_interes`, `adjudicar` |
+| `cobranza` | `ver`, `cobrar` |
+| `monitoreo` | `ver` |
+| `rendiciones` | `ver`, `crear` |
+| `cajas` | `ver`, `crear`, `editar`, `cerrar` |
+| `inventario` | `ver`, `crear`, `editar`, `eliminar` |
+| `ventas` | `ver`, `crear` |
+| `reportes` | `ver`, `exportar` |
+| `clientes` | `ver`, `crear`, `editar`, `eliminar` |
+| `rutas` | `ver`, `crear`, `editar`, `eliminar` |
+| `catalogos` | `ver`, `crear`, `editar`, `eliminar` |
+| `configuracion` | `ver`, `editar` |
+| `usuarios` | `ver`, `crear`, `editar`, `eliminar` |
+| `roles` | `ver`, `crear`, `editar`, `eliminar` |
 
 ### Roles iniciales
 
-| Rol | Qué puede hacer |
+| Rol | Permisos al crearse |
 |---|---|
-| **Super Admin** | TODO, siempre. No se puede editar ni eliminar. Solo otro Super Admin puede tocar su cuenta o dar este rol. |
-| **Administrador** | Todos los permisos (pero se pueden quitar desde la pantalla de Roles). |
-| **Supervisor** | Ver usuarios. |
-| **Operador** | Solo dashboard y sus ajustes. Es el rol de quien se registra solo (`default_role`). |
+| **Super Admin** | Acceso total permanente por `Gate::before`. El rol está protegido. Solo otro Super Admin puede gestionar una cuenta de este nivel o asignar el rol. |
+| **Administrador** | Todos los permisos del catálogo al crear el rol. Se pueden modificar desde el panel. |
+| **Gerente** | **Préstamos** ver, crear, aprobar y anular cobros. **Empeños** ver y adjudicar. **Cajas** ver y abrir. **Inventario** ver, crear, editar y eliminar. **Reportes** ver y exportar. **Clientes y rutas** ver, crear y editar. **Monitoreo, rendiciones, ventas, catálogos, configuración y usuarios** solo ver. |
+| **Cajero** | **Préstamos** ver, crear, desembolsar y cobrar. **Empeños** ver, crear, editar, aprobar y cobrar. **Rendiciones y ventas** ver y crear. **Cajas** editar y cerrar. **Inventario** solo ver. **Clientes** ver, crear y editar. |
+| **Cobrador** | **Cobranza** ver y cobrar. **Clientes y préstamos** solo ver. |
+| **Supervisor** | Solo `usuarios.ver`. |
+| **Operador** | Sin permisos de módulos. Es el rol inicial del autorregistro (`default_role`). |
 
-Se crean una sola vez (`permissions:sync`). Después se cambian desde **Administración → Roles y permisos**:
-crear roles nuevos (ej: "Cajero"), marcar sus permisos en la tabla de casillas, y eliminar los que no tengan usuarios.
+En Inventario, `inventario.crear` permite registrar y editar manuales, `inventario.editar` permite cambiar precios y `inventario.eliminar` habilita la baja manual. En Ventas, `ventas.crear` permite cobrar por el punto de venta y `ventas.ver` habilita historial y recibos.
+
+Al actualizar la aplicación, ejecutá primero `php artisan migrate --no-interaction` para conservar la separación de permisos históricos de ventas e inventario. Para sincronizar el catálogo después de cambiarlo, usá `php artisan permissions:sync --no-interaction`. El comando crea los permisos faltantes, restaura los que regresan al catálogo y da de baja lógicamente los que salen. Crea los roles iniciales una sola vez. Las asignaciones posteriores se gestionan en **Administración → Roles y permisos**.
 
 ### Dónde se revisan los permisos
 
@@ -541,7 +812,7 @@ npm run format             # ordena el formato del código (Prettier)
 
 ## 11. Interés mensual de empeños
 
-El plazo comienza el día de la aprobación. Mientras el empeño está pendiente, el formulario muestra una estimación y el cliente todavía no debe intereses. Consultá el [flujo de aprobación](#13-aprobación-de-empeños).
+El plazo se cuenta desde la **Fecha del empeño** elegida al registrar. Mientras el empeño está pendiente, el formulario muestra el total estimado al vencimiento inicial y todavía no se generan intereses. Al aprobar se crean todos los períodos iniciados hasta ese día, incluso si el plazo ya venció. Consultá el [flujo de aprobación](#13-aprobación-de-empeños).
 
 **El día del desembolso fija todos los cortes.** Si ese día falta, se usa el último día de ese mes. En el siguiente mes se recupera el día original.
 
@@ -646,12 +917,14 @@ El comando completa únicamente los empeños desembolsados sin contrato emitido.
 
 ## 13. Aprobación de empeños
 
-1. En **Empeños → Nuevo empeño**, elegí el cliente, cargá las prendas y presioná **Guardar como pendiente**. Se asigna el código de 16 caracteres. Podés registrar sin caja. La solicitud no reserva saldo, no suma capital prestado y todavía no tiene contrato ni vencimiento.
-2. Buscá el código o elegí **Pendiente** en el filtro de estado. El lápiz permite corregir el cliente, las prendas, fotos, montos y plazo. La papelera solicita confirmación y aplica borrado lógico a la solicitud, sus prendas y su código. La edición conserva el código y recalcula las condiciones con las categorías del formulario.
-3. Abrí la ficha con el ojo. Revisá cliente, artículos, tasa, plazo y monto propuesto. Elegí **Aprobar e iniciar** y verificá la caja y el importe antes de confirmar **Aprobar y desembolsar**. Se utiliza la caja abierta de quien aprueba. Esperá el mensaje de éxito antes de entregar el efectivo.
+1. En **Empeños → Nuevo empeño**, elegí el cliente y revisá **Fecha del empeño**. El formulario propone hoy y permite elegir una fecha anterior. Cargá las prendas y presioná **Guardar como pendiente**. Se asigna el código de 16 caracteres. Podés registrar sin caja. La solicitud no reserva saldo, no suma capital prestado y todavía no tiene contrato ni vencimiento.
+2. Buscá el código o elegí **Pendiente** en el filtro de estado. El lápiz permite corregir la fecha, el cliente, las prendas, fotos, montos y plazo. La papelera solicita confirmación y aplica borrado lógico a la solicitud, sus prendas y su código. La edición conserva el código y recalcula las condiciones con las categorías del formulario.
+3. Abrí la ficha con el ojo. Revisá la fecha, el cliente, los artículos, la tasa, el plazo y el monto propuesto. Elegí **Aprobar e iniciar** y verificá la caja y el importe antes de confirmar **Aprobar y desembolsar**. Se utiliza la caja abierta de quien aprueba. Esperá el mensaje de éxito antes de entregar el efectivo.
 4. El empeño pasa a **Vigente**. El sistema registra quién lo creó, quién lo aprobó y cuándo. Asigna el número definitivo, vincula la caja, registra una sola salida, inicia la custodia y emite el PDF. Desde ese momento ya no permite editar ni eliminar. Los empeños desembolsados antes de la migración conservan los datos originales sin atribuirles una aprobación ficticia.
 
-**Ejemplo.** Una solicitud de Bs 900 registrada el 28 de enero y aprobada el 31 de enero de 2027 por un mes descuenta Bs 900 el 31. El interés comienza el 1 de febrero y el primer corte cae el 28 de febrero. El siguiente corte recupera el 31 de marzo.
+**Ejemplo.** Un empeño de Bs 900 con fecha 31 de enero de 2028 y plazo de dos meses se aprueba el 1 de marzo. Se generan dos meses de interés, del 1 al 29 de febrero y del 1 al 31 de marzo. El contrato indica el 31 de enero como inicio y el 31 de marzo como vencimiento inicial. La caja registra una sola salida de Bs 900 el 1 de marzo. Los intereses quedan pendientes de cobro.
+
+La solicitud guarda la fecha en `pawns.proposed_date`. Al aprobar, [PawnService](app/Services/PawnService.php) vuelve a comprobar que la fecha no sea futura, la pasa a `disbursed_at` e inicia la cobertura en esa fecha. Los pendientes anteriores sin fecha usan el día de aprobación si se aprueban sin editar. Los contratos ya emitidos conservan sus fechas y su PDF.
 
 **Controles.** Si el saldo es insuficiente, la caja se cerró, cambió la solicitud o ya se aprobó, el sistema rechaza el intento. Revisá los datos actualizados antes de volver a confirmar. El servidor compara la versión del pendiente bajo bloqueo y verifica que cliente y categorías sigan activos. El calendario usa la zona horaria de Laravel.
 
@@ -661,7 +934,49 @@ El comando completa únicamente los empeños desembolsados sin contrato emitido.
 
 En **Empeños → Para inventario**, abrí la ficha y elegí **Pasar a inventario**. Revisá el contrato y las prendas antes de confirmar. El pase cierra el empeño de forma irreversible y no genera un cobro.
 
-- Con `empenos.adjudicar` podés hacer el pase. Con `inventario.editar` podés cambiar el precio antes de confirmar o después en **Inventario y ventas**.
+- Con `empenos.adjudicar` podés hacer el pase. Con `inventario.editar` podés cambiar el precio antes de confirmar o después en **Inventario**.
 - El campo numérico de precio de venta acepta de 1 a 12 cifras, sin signos, separadores ni ceros iniciales. Empieza en Bs 1 y avanza de a Bs 1. El sistema sugiere el avalúo redondeado al boliviano más cercano y conserva el avalúo original. Por ejemplo, para Bs 850,50 sugiere Bs 851. Al editar un precio histórico con centavos, se muestra el valor anterior y se pide un entero nuevo.
 - Una fila con varias unidades ingresa como un solo artículo. Indicá el precio del lote completo. Si enviás precios, deben corresponder a todas las filas de ese empeño, identificadas por su ID.
 - El costo total sigue siendo el capital pendiente y se reparte según los avalúos originales. La estimación bruta resta ese costo de la suma de precios de venta, antes de descuentos. Por ejemplo, con Bs 800 de capital pendiente y Bs 1.150 de precio de venta, la ganancia bruta estimada es Bs 350.
+
+## 15. Venta de artículos del inventario
+
+### Permisos y actualización
+
+**Operaciones → Inventario** usa `inventario.ver` para consultar y `inventario.editar` para cambiar precios. En **Ventas**, `ventas.crear` permite usar el punto de venta y `ventas.ver` permite consultar el historial e imprimir recibos. Por defecto, el cajero tiene ambos permisos de ventas y el gerente tiene el de consulta.
+
+Al actualizar una instalación, ejecutá `php artisan migrate --no-interaction` antes de sincronizar los permisos por separado. La [migración](database/migrations/2026_12_14_154817_grant_sales_permissions.php) lee las asignaciones anteriores y ejecuta la sincronización. Los roles que usaban el antiguo `inventario.crear` para vender reciben ambos permisos de ventas. En instalaciones nuevas se aplican los [roles iniciales](#roles-iniciales). Los que solo consultaban el inventario reciben `ventas.ver`. El acceso anterior `/admin/inventory/sell` redirige al punto de venta.
+
+### Cómo vender
+
+1. Abrí **Ventas → Punto de venta** con tu caja abierta. También podés marcar artículos disponibles en **Inventario** y elegir **Vender** para empezar con esa selección.
+2. Con **F2** buscá por nombre, descripción, número o código público. El número o código exacto aparece primero. Los resultados y el carrito indican el origen **Empeño** o **Manual**. Usá las flechas y **Enter** para agregar o **Esc** para cerrar los resultados. Cada artículo entra una vez. Si la prenda incluye dos anillos, por ejemplo, se cobra el precio del conjunto.
+3. En **Cliente → Agregar** elegí una ficha activa o escribí un nombre de hasta 120 caracteres. El buscador de ventas muestra solo los datos básicos y funciona sin `clientes.ver`. La venta conserva el nombre de la ficha al cobrar. Sin comprador, el recibo indica **Venta al público**.
+4. Si corresponde, ingresá el descuento en bolivianos con hasta dos decimales. Tiene que ser menor que el subtotal. Con **F4** pasás al cobro. En efectivo, indicá lo recibido o elegí **Exacto**. Por ejemplo, si el subtotal es Bs 200, descontás Bs 10 y recibís Bs 200, devolvés Bs 10 y entran Bs 190 a caja. Con QR se registra el total. En mixto, ingresá la parte por QR y revisá el resto en efectivo. Ambos importes deben ser positivos.
+5. Al elegir **Cobrar**, [SaleService](app/Services/SaleService.php) bloquea la caja y los artículos, verifica disponibilidad y precios y registra la venta, las líneas y los movimientos en una transacción. El QR se contabiliza por separado. Si cambió el precio o se vendió una prenda, elegí **Actualizar carrito** y revisá los artículos, el comprador y el cobro antes de continuar.
+6. El carrito no reserva prendas. Al recargar en la misma pestaña y caja, se recuperan los artículos si el navegador permite el almacenamiento de sesión. Volvé a indicar cliente, descuento y pago. **Vaciar** pide confirmación. Un cobro exitoso limpia el carrito y devuelve el foco al buscador.
+
+### Historial y recibos
+
+Con `ventas.ver`, elegí **Imprimir recibo** en el aviso de venta o **Recibo** en **Ventas → Historial de ventas**. También podés acceder desde un artículo vendido en Inventario. El historial permite buscar por número de venta, comprador, nombre o número del artículo. Las fechas incluyen ambos días. Los indicadores de hoy y del mes siguen el calendario de Laravel y son independientes de los filtros. La [anulación de ventas](docs/pendientes/anulacion-de-ventas.md) queda pendiente.
+
+## 16. Registro manual de inventario
+
+En **Operaciones → Inventario**, el filtro **Todos los orígenes** permite ver **Empeño** o **Manual** junto con el estado, la categoría y la búsqueda. La URL conserva los filtros. Las prendas adjudicadas muestran el número del contrato, con enlace a la ficha para quienes tengan `empenos.ver`. El [pase de empeño](#14-precio-de-venta-al-pasar-a-inventario) mantiene el lote como una sola unidad de venta.
+
+### Registrar una o varias unidades
+
+1. Con `inventario.crear`, elegí **Registrar artículo**. Ingresá el nombre, elegí una categoría activa y agregá una descripción si hace falta.
+2. Indicá el costo por unidad desde Bs 0, con hasta dos decimales, y el precio de venta por unidad en bolivianos enteros positivos de hasta 12 cifras. El margen mostrado es el precio menos el costo, antes de descuentos. **Registrar, editar o dar de baja no mueve caja.** El costo sirve para calcular el margen y el valor del inventario.
+3. Elegí una cantidad de 1 a 50. Podés subir o tomar una foto de hasta 3 MB. Al confirmar, todas las unidades se guardan juntas, disponibles y con el mismo archivo de foto. Cada una recibe su número y su código público.
+4. Por ejemplo, tres relojes de Bs 82,75 de costo y Bs 120 de precio dejan un margen estimado de Bs 37,25 por reloj. Si se generan los números IN-000010 a IN-000012, podés vender solo IN-000011 y conservar los otros dos disponibles. El [punto de venta](#15-venta-de-artículos-del-inventario) cobra ambos orígenes de la misma manera.
+
+### Editar o dar de baja
+
+- **Editar artículo** usa `inventario.crear`. Permite cambiar nombre, categoría, descripción, costo, precio y foto de una unidad manual disponible. Si la categoría dejó de estar activa, elegí otra. La cantidad se define al registrar. Cambiar o quitar una foto conserva el archivo que puedan compartir otras unidades.
+- **Dar de baja** usa `inventario.eliminar`. Al confirmar, el artículo manual disponible y su código quedan dados de baja lógicamente. Se conserva quién lo hizo, su rol y la fecha. El artículo sale del listado y del buscador de ventas.
+- **Cambiar precio** usa `inventario.editar` y funciona para ambos orígenes mientras estén disponibles. Una venta impide cambiar el artículo o darlo de baja. [InventoryService](app/Services/InventoryService.php) vuelve a comprobar la disponibilidad y el origen bajo bloqueo antes de cada edición manual o baja.
+
+### Actualización de instalaciones existentes
+
+La [migración de origen](database/migrations/2026_12_14_193210_add_origin_to_inventory_items_table.php) clasifica como `pawn` las filas con `pawn_item_id` y como `manual` las demás, incluidas las bajas. La [migración de permisos](database/migrations/2026_12_14_193210_grant_manual_inventory_permissions.php) conserva el permiso histórico de venta bajo el nombre `inventario.crear_legacy` con baja lógica para evitar que se reactiven sus asignaciones. Sincroniza el catálogo y concede `inventario.crear` e `inventario.eliminar` a los roles con `inventario.editar`. El retroceso de permisos conserva las asignaciones porque pueden haberse modificado desde el panel.

@@ -128,7 +128,7 @@ export default function LoanShow({
                                 </Button>
                             )}
                             {canPay && (
-                                <Button variant="success" size="lg" onClick={() => setPaying(true)}>
+                                <Button variant="success" onClick={() => setPaying(true)}>
                                     <Banknote /> Cobrar
                                 </Button>
                             )}

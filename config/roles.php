@@ -70,9 +70,14 @@ return [
             'actions' => ['ver', 'crear', 'editar', 'cerrar'],
         ],
         'inventario' => [
-            'label' => 'Inventario y ventas',
-            'description' => 'Prendas de empeños para la venta. Editar = cambiar precio. Crear = vender.',
-            'actions' => ['ver', 'crear', 'editar'],
+            'label' => 'Inventario',
+            'description' => 'Prendas a la venta. Crear = registrar artículos a mano. Editar = cambiar precio. Eliminar = dar de baja artículos manuales.',
+            'actions' => ['ver', 'crear', 'editar', 'eliminar'],
+        ],
+        'ventas' => [
+            'label' => 'Ventas',
+            'description' => 'Punto de venta e historial de ventas de artículos del inventario. Crear = vender.',
+            'actions' => ['ver', 'crear'],
         ],
         'reportes' => [
             'label' => 'Reportes',
@@ -118,14 +123,14 @@ return [
         'Gerente' => [
             'prestamos.ver', 'prestamos.crear', 'prestamos.aprobar', 'prestamos.anular',
             'empenos.ver', 'empenos.adjudicar', 'monitoreo.ver', 'rendiciones.ver', 'cajas.ver', 'cajas.crear',
-            'inventario.ver', 'inventario.editar', 'reportes.ver', 'reportes.exportar',
+            'inventario.ver', 'inventario.crear', 'inventario.editar', 'inventario.eliminar', 'ventas.ver', 'reportes.ver', 'reportes.exportar',
             'clientes.ver', 'clientes.crear', 'clientes.editar', 'rutas.ver', 'rutas.crear', 'rutas.editar',
             'catalogos.ver', 'configuracion.ver', 'usuarios.ver',
         ],
         'Cajero' => [
             'prestamos.ver', 'prestamos.crear', 'prestamos.desembolsar', 'prestamos.cobrar',
             'empenos.ver', 'empenos.crear', 'empenos.editar', 'empenos.aprobar', 'empenos.cobrar', 'rendiciones.ver', 'rendiciones.crear',
-            'cajas.editar', 'cajas.cerrar', 'inventario.ver', 'inventario.crear', 'clientes.ver', 'clientes.crear', 'clientes.editar',
+            'cajas.editar', 'cajas.cerrar', 'inventario.ver', 'ventas.ver', 'ventas.crear', 'clientes.ver', 'clientes.crear', 'clientes.editar',
         ],
         'Cobrador' => ['cobranza.ver', 'cobranza.cobrar', 'clientes.ver', 'prestamos.ver'],
         'Supervisor' => ['usuarios.ver'],

@@ -207,6 +207,7 @@ Before relying on a package's API, confirm its installed version:
 - Al comenzar una tarea, consultá [la bitácora](docs/bitacora.md) y los pendientes del módulo.
 - Por pedido del usuario, documentá en español los cambios funcionales y técnicos en la misma entrega. Agregá la fecha local, el módulo, el comportamiento, los archivos relevantes, las verificaciones realizadas y los límites conocidos. Agrupá cambios relacionados y conservá el historial.
 - Actualizá la guía correspondiente cuando cambie un patrón reutilizable. Registrá las decisiones abiertas en `docs/pendientes/` y enlazalas desde la bitácora. Marcá las resueltas cuando se verifiquen.
+- Cada cambio actualiza también los planos del sistema en [GUIA.md](GUIA.md): el mapa de carpetas (§3) con controladores, servicios, páginas y pruebas nuevos; la tabla de roles (§8) si cambia `config/roles.php`; y la sección del flujo del módulo. Una entrega sin esos planos al día no está terminada.
 - Usá ejemplos ficticios. Omití credenciales, datos personales y valores de configuración privados.
 
 ## Intereses de empeños

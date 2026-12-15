@@ -86,6 +86,7 @@
 
 /* ===== COLORES DEL MODO CLARO =====  (cambia aquí para personalizar el tema) */
 :root {
+    --button-height: var(--spacing-control);
     --background: #f4f6f9;
     --foreground: hsl(222, 47%, 11%);
     --card: hsl(0, 0%, 100%);
@@ -667,10 +668,14 @@
     }
 }
 
-/* En celular, los formularios y diálogos de empeños se operan con el pulgar. */
 @media (width < 48rem) {
+    :root {
+        --button-height: 2.75rem;
+    }
+
+    /* Los controles de empeños mantienen el mismo alto táctil que los botones. */
     :is(.pawn-screen, .pawn-dialog) :is(input:not([type='file']), button:not([role='checkbox']), a.rounded-md) {
-        min-height: 2.75rem;
+        min-height: var(--button-height);
     }
 
     :is(.pawn-screen, .pawn-dialog) :is(input:not([type='file']), textarea) {
@@ -679,7 +684,7 @@
     }
 
     .pawn-screen .btn-icon {
-        min-width: 2.75rem;
+        min-width: var(--button-height);
     }
 
     .pawn-heading > div + div > :is(button, a) {
@@ -700,15 +705,10 @@
     }
 
     .pawn-dialog > button:last-child {
-        width: 2.75rem;
+        width: var(--button-height);
         right: 0.25rem;
         top: 0.25rem;
         display: grid;
         place-items: center;
-    }
-
-    .pawn-dialog [role='radio'] {
-        flex-direction: column;
-        padding-inline: 0.25rem;
     }
 }

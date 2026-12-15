@@ -60,6 +60,7 @@ interface PawnDetail extends PawnRow {
     redeemed_at: string | null;
     forfeited_at: string | null;
     created_at: string;
+    proposed_date: string | null;
     disbursed_at: string | null;
     approved_at: string | null;
     approved_by: string | null;
@@ -133,6 +134,8 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
     const subtotal = sumMoney(selected.map((period) => period.interest_amount));
     const [pendingAction, setPendingAction] = useState<'approve' | 'delete' | null>(null);
     const isPending = pawn.status === 'pending';
+    const startDate = isPending ? pawn.proposed_date : pawn.disbursed_at;
+    const interestStart = startDate ? `el ${formatDay(startDate)}` : 'el día de la aprobación';
     const reference = pawn.number ?? pawn.code;
     const isActive = pawn.status === 'active';
 
@@ -209,7 +212,6 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                     {can('empenos.cobrar') && (
                                         <Button
                                             variant="success"
-                                            size="lg"
                                             onClick={() => setPaying('redeem')}
                                             disabled={!cashRegister || statement.redemption_months > statement.payment_month_limit}
                                         >
@@ -231,7 +233,8 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                 <p className="text-muted-foreground text-sm">Monto propuesto</p>
                                 <p className="num text-2xl font-bold">{money(pawn.principal)}</p>
                                 <p className="text-muted-foreground text-sm">
-                                    Al aprobar se entrega el dinero, se emite el contrato y comienza el plazo.
+                                    El plazo y los intereses se calculan desde {interestStart}. Al aprobar se entrega el dinero y se emite el
+                                    contrato.
                                 </p>
                             </div>
                             {can('empenos.aprobar') &&
@@ -260,7 +263,7 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                       cashRegister?.number +
                                       ' para ' +
                                       pawn.customer.full_name +
-                                      '. Una vez aprobado ya no podrás editarlo ni eliminarlo.'
+                                      `. El plazo y los intereses se calculan desde ${interestStart}. Una vez aprobado ya no podrás editarlo ni eliminarlo.`
                                     : pawn.customer.full_name + ' · ' + pawn.items_summary
                             }
                             destructive={pendingAction === 'delete'}
@@ -360,7 +363,7 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                 <PanelHeader
                                     icon={FileText}
                                     title="Contrato de empeño"
-                                    description={contract.reconstructed ? 'Reconstruido con los datos disponibles' : 'Emitido al iniciar el empeño'}
+                                    description={contract.reconstructed ? 'Reconstruido con los datos disponibles' : 'Emitido al aprobar el empeño'}
                                 />
                                 <div className="grid gap-2 p-4">
                                     <Button asChild>
@@ -370,7 +373,7 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                     </Button>
                                     <div className="flex flex-wrap gap-2">
                                         <PrintPawnContract code={pawn.code} />
-                                        <Button variant="outline" size="sm" className="flex-1" asChild>
+                                        <Button variant="outline" className="flex-1" asChild>
                                             <a href={route('admin.pawns.contract', { pawn: pawn.code, download: 1 })}>
                                                 <Download /> Descargar PDF
                                             </a>
@@ -391,7 +394,7 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                     {toNumber(pawn.monthly_interest_rate).toLocaleString('es-BO', { maximumFractionDigits: 2 })}%
                                 </Detail>
                                 <Detail label="Plazo">{pawn.term_months} mes(es)</Detail>
-                                <Detail label="Fecha de inicio">{isPending ? 'Al aprobar' : formatDay(pawn.disbursed_at)}</Detail>
+                                <Detail label="Fecha del empeño">{startDate ? formatDay(startDate) : 'Al aprobar'}</Detail>
                                 {pawn.approved_at && (
                                     <>
                                         <Detail label="Aprobó">{pawn.approved_by}</Detail>
@@ -424,7 +427,7 @@ export default function PawnShow({ pawn, statement, items, payments, interests, 
                                     aside={
                                         canCollect &&
                                         limit > 0 && (
-                                            <Button variant="outline" size="sm" onClick={() => select(count === limit ? 0 : limit)}>
+                                            <Button variant="outline" onClick={() => select(count === limit ? 0 : limit)}>
                                                 {count === limit
                                                     ? mobile
                                                         ? 'Limpiar'
@@ -806,7 +809,7 @@ function InventoryTransferDialog({ pawn, items, contractUrl }: Pick<Props, 'pawn
     return (
         <Dialog open={open} onOpenChange={changeOpen}>
             <DialogTrigger asChild>
-                <Button variant="outline" size="lg">
+                <Button variant="outline">
                     <PackagePlus /> <span className="md:hidden">A inventario</span>
                     <span className="hidden md:inline">Pasar a inventario</span>
                 </Button>
@@ -1076,7 +1079,6 @@ function PawnPayDialog({
                         <Button
                             type="submit"
                             variant="success"
-                            size="lg"
                             disabled={invalid || processing || total <= 0 || paymentProblem(data, total) !== null}
                         >
                             {processing && <LoaderCircle className="animate-spin" />}

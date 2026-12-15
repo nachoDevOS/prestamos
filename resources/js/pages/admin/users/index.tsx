@@ -77,7 +77,7 @@ export default function UsersIndex({ users, filters, roles, assignableRoles }: P
                     actions={
                         <>
                             {can('usuarios.crear') && (
-                                <Button onClick={openCreate} size="sm" className="btn-brand">
+                                <Button onClick={openCreate} className="btn-brand">
                                     <Plus /> Nuevo usuario
                                 </Button>
                             )}

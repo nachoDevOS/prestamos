@@ -21,6 +21,8 @@ use Intervention\Image\ImageManager;
 
 class PawnContractService
 {
+    public function __construct(private PawnInterestSchedule $schedule) {}
+
     /**
      * Se emite dentro de la transacción del desembolso.
      */
@@ -43,7 +45,7 @@ class PawnContractService
             ],
             'photos' => $photos,
             'qr' => 'data:image/png;base64,'.base64_encode($qr),
-            'due' => $pawn->disbursed_at->toImmutable()->addMonthsNoOverflow($pawn->term_months),
+            'due' => $this->schedule->cutoff($pawn, $pawn->term_months),
             'monthly' => Money::format((int) round(Money::cents($pawn->principal) * (float) $pawn->monthly_interest_rate / 100)),
         ])->render();
 

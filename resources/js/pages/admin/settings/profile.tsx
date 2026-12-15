@@ -113,7 +113,7 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                         )}
 
                         <div className="flex items-center gap-4">
-                            <Button disabled={processing || !isDirty} className="btn-brand h-10 px-4">
+                            <Button disabled={processing || !isDirty} className="btn-brand">
                                 {processing && <LoaderCircle className="size-4 animate-spin" />}
                                 Guardar cambios
                             </Button>
