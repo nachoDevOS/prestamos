@@ -47,8 +47,9 @@ class LoanProductFactory extends Factory
         ]);
     }
 
+    /** Tipo "Sin mora": las cuotas atrasadas no generan recargo. */
     public function withoutLateFee(): static
     {
-        return $this->state(fn () => ['late_fee_value' => 0]);
+        return $this->state(fn () => ['late_fee_type' => LateFeeType::None, 'late_fee_value' => 0, 'grace_days' => 0]);
     }
 }

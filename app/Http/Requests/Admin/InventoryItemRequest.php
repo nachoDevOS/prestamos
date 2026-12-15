@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\PawnCategory;
 use App\Support\SalePrice;
+use App\Support\UploadLimits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -25,7 +26,7 @@ class InventoryItemRequest extends FormRequest
             'cost' => ['bail', 'required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999999.99'],
             'sale_price' => ['required', new SalePrice],
             'quantity' => $this->isMethod('post') ? ['required', 'integer', 'between:1,50'] : ['prohibited'],
-            'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,bmp,webp,gif,avif', 'max:3072'],
+            'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,bmp,webp,gif,avif', UploadLimits::rule()],
             'remove_photo' => ['nullable', 'boolean'],
         ];
     }
@@ -51,7 +52,7 @@ class InventoryItemRequest extends FormRequest
             'quantity.between' => 'La cantidad debe estar entre 1 y 50.',
             'quantity.prohibited' => 'La cantidad solo se indica al registrar.',
             'cost.min' => 'El costo no puede ser negativo.',
-            'photo.max' => 'La foto no puede pasar de 3 MB.',
+            ...UploadLimits::messages(['photo' => 'La foto']),
         ];
     }
 

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Support\PermissionCatalog;
+use App\Support\UploadLimits;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -47,6 +48,8 @@ class HandleInertiaRequests extends Middleware
             // Dirección pública del bucket S3 (AWS_URL): las imágenes se muestran como aws_url/ruta (ver lib/storage.ts)
             'aws_url' => config('filesystems.disks.s3.url'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
+            // Topes de subida (config/uploads.php, variables UPLOAD_* del .env): las pantallas avisan antes de enviar
+            'uploads' => UploadLimits::forPages(),
             'auth' => [
                 'user' => $request->user(),
                 // Lista de permisos del usuario, ej: ['usuarios.ver', 'roles.ver'].

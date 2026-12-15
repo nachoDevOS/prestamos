@@ -105,18 +105,10 @@ class SaleController extends Controller
                 'method' => $sale->method->label(),
                 'seller' => $sale->registeredBy?->name,
             ]);
-        $now = now();
-        $today = Sale::whereBetween('sold_at', [$now->copy()->startOfDay(), $now->copy()->endOfDay()]);
-        $month = Sale::whereBetween('sold_at', [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()]);
 
         return Inertia::render('admin/sales/index', [
             'sales' => $sales,
             'filters' => $filters,
-            'stats' => [
-                'today_count' => $today->count(),
-                'today_total' => Money::amount(Money::cents($today->sum('total'))),
-                'month_total' => Money::amount(Money::cents($month->sum('total'))),
-            ],
         ]);
     }
 

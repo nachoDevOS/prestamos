@@ -123,10 +123,16 @@ export default function LoanProducts({ products, filters, lateFeeTypes }: Props)
                                     </p>
                                 </Td>
                                 <Td className="hidden text-xs md:table-cell">
-                                    {product.late_fee_type === 'fixed'
-                                        ? `${money(product.late_fee_value)}/día`
-                                        : `${toNumber(product.late_fee_value)}%/día`}{' '}
-                                    · gracia {product.grace_days} d
+                                    {product.late_fee_type === 'none' ? (
+                                        <span className="text-muted-foreground">Sin mora</span>
+                                    ) : (
+                                        <>
+                                            {product.late_fee_type === 'fixed'
+                                                ? `${money(product.late_fee_value)}/día`
+                                                : `${toNumber(product.late_fee_value)}%/día`}{' '}
+                                            · gracia {product.grace_days} d
+                                        </>
+                                    )}
                                 </Td>
                                 <Td>
                                     <StatusBadge active={product.is_active} />
@@ -144,10 +150,12 @@ export default function LoanProducts({ products, filters, lateFeeTypes }: Props)
                                                 'Días de cobro': weekdaysLabel(product.collection_weekdays ?? [1, 2, 3, 4, 5, 6]),
                                                 'Omite feriados': product.skip_holidays ? 'Sí' : 'No',
                                                 'Mora diaria':
-                                                    product.late_fee_type === 'fixed'
-                                                        ? money(product.late_fee_value)
-                                                        : toNumber(product.late_fee_value) + '%',
-                                                Gracia: product.grace_days + ' días',
+                                                    product.late_fee_type === 'none'
+                                                        ? 'Sin mora'
+                                                        : product.late_fee_type === 'fixed'
+                                                          ? money(product.late_fee_value)
+                                                          : toNumber(product.late_fee_value) + '%',
+                                                Gracia: product.late_fee_type === 'none' ? '—' : product.grace_days + ' días',
                                                 Descripción: product.description,
                                             }}
                                         />
@@ -200,7 +208,7 @@ const blank = {
     default_term_days: '24',
     collection_weekdays: [1, 2, 3, 4, 5, 6],
     skip_holidays: true,
-    late_fee_type: 'fixed',
+    late_fee_type: 'none',
     late_fee_value: '2',
     grace_days: '1',
     is_active: true,
@@ -283,10 +291,16 @@ function ProductFormDialog({
                         <Field label="Tipo de mora" required error={errors.late_fee_type}>
                             <SimpleSelect options={lateFeeTypes} value={data.late_fee_type} onChange={(v) => setData('late_fee_type', v)} />
                         </Field>
-                        <div className="grid grid-cols-2 gap-4">
-                            {number('late_fee_value', data.late_fee_type === 'fixed' ? 'Mora Bs/día' : 'Mora %/día', '0.01')}
-                            {number('grace_days', 'Días de gracia')}
-                        </div>
+                        {data.late_fee_type === 'none' ? (
+                            <p className="text-muted-foreground self-end pb-2 text-xs">
+                                Las cuotas atrasadas no suman recargo: solo figuran como vencidas.
+                            </p>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-4">
+                                {number('late_fee_value', data.late_fee_type === 'fixed' ? 'Mora Bs/día' : 'Mora %/día', '0.01')}
+                                {number('grace_days', 'Días de gracia')}
+                            </div>
+                        )}
                         <Field
                             label="Días de cobro"
                             required

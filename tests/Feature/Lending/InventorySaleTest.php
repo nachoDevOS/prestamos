@@ -136,8 +136,7 @@ class InventorySaleTest extends TestCase
                     ->where('sales.data.0.method', 'QR')->where('sales.data.0.seller', $register->user->name));
         }
         $this->get(route('admin.sales.index', ['from' => '2026-12-15', 'to' => '2026-12-15']))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('sales.total', 1)->where('sales.data.0.code', $second->code)
-                ->where('stats.today_count', 1)->where('stats.today_total', '350.00')->where('stats.month_total', '850.00'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('sales.total', 1)->where('sales.data.0.code', $second->code));
         $this->get(route('admin.sales.index', ['to' => '2026-12-14']))
             ->assertInertia(fn (AssertableInertia $page) => $page->where('sales.total', 1)->where('sales.data.0.code', $first->code));
         $this->get(route('admin.sales.receipt', $second))->assertInertia(fn (AssertableInertia $page) => $page->where('receipt.customer', 'Venta al público'));

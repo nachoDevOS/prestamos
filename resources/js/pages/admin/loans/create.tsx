@@ -3,19 +3,21 @@ import { Field } from '@/components/admin/common/field';
 import { PageHeader } from '@/components/admin/common/page-header';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
 import { Panel, PanelHeader } from '@/components/admin/dashboard/panel';
+import { AttachmentPicker } from '@/components/admin/lending/attachment-picker';
 import { CustomerPicker, type PickedCustomer } from '@/components/admin/lending/customer-picker';
+import { LoanRequestConfirm, type LoanRequestSummary } from '@/components/admin/lending/loan-request-confirm';
 import { WeekdayPicker, weekdaysLabel } from '@/components/admin/lending/weekday-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import AdminLayout from '@/layouts/admin/admin-layout';
-import { formatDay } from '@/lib/format';
+import { formatDay, localToday } from '@/lib/format';
 import { money, toNumber } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { type LoanProductOption, type Quote } from '@/types/admin/lending';
 import { Head, useForm } from '@inertiajs/react';
-import { Calculator, CalendarDays, FilePlus2, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Calculator, CalendarDays, FilePlus2, LoaderCircle, Paperclip, RefreshCw } from 'lucide-react';
 import { FormEventHandler, useEffect, useMemo, useState } from 'react';
 
 /*
@@ -41,8 +43,13 @@ interface Props {
     routes: RouteOption[];
 }
 
-/** Nombre del plazo según la frecuencia: un préstamo diario se cuenta en días, uno semanal en semanas… */
-const TERM_UNITS: Record<string, string> = { daily: 'días', weekly: 'semanas', biweekly: 'quincenas', monthly: 'meses' };
+/** Cómo se nombran las cuotas según la frecuencia: 4 cuotas semanales, 24 cuotas diarias… */
+const INSTALLMENT_NAMES: Record<string, [string, string]> = {
+    daily: ['diaria', 'diarias'],
+    weekly: ['semanal', 'semanales'],
+    biweekly: ['quincenal', 'quincenales'],
+    monthly: ['mensual', 'mensuales'],
+};
 
 /**
  * Días de cobro que cubre una cuota (igual que PaymentFrequency::collectionDays).
@@ -53,9 +60,9 @@ function collectionDays(frequency: string, weekdaysPerWeek: number): number {
     return { daily: 1, weekly: perWeek, biweekly: Math.round((perWeek * 15) / 7), monthly: Math.round((perWeek * 30) / 7) }[frequency] ?? 1;
 }
 
-/** Días del tipo convertidos a cuotas de la frecuencia: 24 días (Lun a Sáb) ≈ 4 semanas ≈ 2 quincenas ≈ 1 mes. */
-function suggestedTerm(type: LoanProductOption, frequency: string, weekdays: number[]): number {
-    return Math.max(1, Math.round(type.default_term_days / collectionDays(frequency, weekdays.length)));
+/** Días de plazo convertidos a cuotas de la frecuencia (igual que PaymentFrequency::installmentsFor): 24 días (Lun a Sáb) = 4 semanas ≈ 2 quincenas ≈ 1 mes. */
+function installmentsFor(termDays: number, frequency: string, weekdays: number[]): number {
+    return Math.max(1, Math.round(termDays / collectionDays(frequency, weekdays.length)));
 }
 
 export default function LoanCreate({ products, frequencies, routes }: Props) {
@@ -64,19 +71,25 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
     const [quote, setQuote] = useState<Quote | null>(null);
     const [quoting, setQuoting] = useState(false);
     const [showAll, setShowAll] = useState(false);
+    const [confirming, setConfirming] = useState(false);
+    const today = localToday();
 
     const { data, setData, post, processing, errors, transform } = useForm({
         customer: '',
         guarantor: '',
-        loan_product_id: products[0] ? String(products[0].id) : '',
+        // Sin tipo elegido: al elegirlo se completan plazo, interés y días de cobro sugeridos
+        loan_product_id: '',
         collection_route_id: '',
         previous_loan: '',
         principal: '',
-        installments: products[0] ? String(products[0].default_term_days) : '',
-        interest_rate: products[0] ? String(toNumber(products[0].interest_rate)) : '',
+        term_days: '',
+        // Fecha del préstamo: al desembolsar, las cuotas se cuentan desde aquí (puede ser pasada o futura)
+        loan_date: localToday(),
+        interest_rate: '',
         frequency: 'daily',
-        collection_weekdays: products[0]?.collection_weekdays ?? [1, 2, 3, 4, 5, 6],
+        collection_weekdays: [1, 2, 3, 4, 5, 6],
         notes: '',
+        attachment: null as File | null,
     });
 
     const product = useMemo(() => products.find((p) => String(p.id) === data.loan_product_id) ?? null, [products, data.loan_product_id]);
@@ -86,32 +99,21 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
         setData((current) => ({
             ...current,
             loan_product_id: id,
-            installments: next ? String(suggestedTerm(next, current.frequency, next.collection_weekdays)) : current.installments,
+            term_days: next ? String(next.default_term_days) : current.term_days,
             interest_rate: next ? String(toNumber(next.interest_rate)) : current.interest_rate,
             collection_weekdays: next ? next.collection_weekdays : current.collection_weekdays,
         }));
     };
 
-    /** Al cambiar los días de cobro, un plazo en semanas/quincenas/meses se recalcula (el diario no cambia). */
-    const chooseWeekdays = (weekdays: number[]) => {
-        setData((current) => ({
-            ...current,
-            collection_weekdays: weekdays,
-            installments:
-                product && current.frequency !== 'daily' ? String(suggestedTerm(product, current.frequency, weekdays)) : current.installments,
-        }));
-    };
-
-    const chooseFrequency = (frequency: string) => {
-        setData((current) => ({
-            ...current,
-            frequency,
-            installments: product ? String(suggestedTerm(product, frequency, current.collection_weekdays)) : current.installments,
-        }));
-    };
-
-    const unit = TERM_UNITS[data.frequency] ?? 'cuotas';
-    const suggestedInstallments = product ? suggestedTerm(product, data.frequency, data.collection_weekdays) : null;
+    /**
+     * El plazo se escribe en días (sugerido por el tipo) y no cambia con la frecuencia. La frecuencia y los días
+     * de cobro solo reparten esos días en cuotas: 24 días = 24 cuotas diarias o 4 semanales. El servidor hace la misma cuenta.
+     */
+    const termDays = Number(data.term_days);
+    const installments = termDays > 0 ? installmentsFor(termDays, data.frequency, data.collection_weekdays) : 0;
+    const collectionDayCount = installments * collectionDays(data.frequency, data.collection_weekdays.length);
+    const [singular, plural] = INSTALLMENT_NAMES[data.frequency] ?? ['', ''];
+    const suggestedDays = product?.default_term_days ?? null;
     const suggestedRate = product ? toNumber(product.interest_rate) : null;
     const rateChanged = suggestedRate !== null && data.interest_rate !== '' && toNumber(data.interest_rate) !== suggestedRate;
 
@@ -123,9 +125,8 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
     // Simulación: se pide al servidor 400 ms después del último cambio
     useEffect(() => {
         const principal = toNumber(data.principal);
-        const installments = Number(data.installments);
         const interestRate = data.interest_rate === '' ? null : toNumber(data.interest_rate);
-        if (!product || principal <= 0 || installments <= 0 || interestRate === null || interestRate < 0) {
+        if (!product || principal <= 0 || termDays <= 0 || interestRate === null || interestRate < 0) {
             setQuote(null);
             return;
         }
@@ -136,7 +137,8 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                 route('admin.loans.quote', {
                     product: product.id,
                     principal,
-                    installments,
+                    term_days: termDays,
+                    loan_date: data.loan_date || today,
                     interest_rate: interestRate,
                     frequency: data.frequency,
                     collection_weekdays: data.collection_weekdays,
@@ -156,21 +158,56 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [product, data.principal, data.installments, data.interest_rate, data.frequency, data.collection_weekdays]);
+    }, [product, termDays, installments, data.loan_date, today, data.principal, data.interest_rate, data.frequency, data.collection_weekdays]);
 
     const renewal = customer?.active_loans.find((l) => l.code === data.previous_loan) ?? null;
     const netCash = renewal ? toNumber(data.principal) - toNumber(renewal.balance) : toNumber(data.principal);
 
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
+    const register = () => {
         transform((d) => ({
             ...d,
             guarantor: d.guarantor || null,
             previous_loan: d.previous_loan || null,
             collection_route_id: d.collection_route_id || null,
         }));
-        post(route('admin.loans.store'));
+        // Si el servidor rechaza algo, se cierra el resumen para ver los errores en el formulario
+        post(route('admin.loans.store'), { onError: () => setConfirming(false) });
     };
+
+    /** Con la simulación lista se muestra el resumen; si falta algo, se envía igual para ver qué corregir. */
+    const submit: FormEventHandler = (e) => {
+        e.preventDefault();
+        if (summary) {
+            setConfirming(true);
+        } else {
+            register();
+        }
+    };
+
+    const route_ = routes.find((r) => String(r.id) === data.collection_route_id) ?? null;
+    const summary: LoanRequestSummary | null =
+        customer && product && quote
+            ? {
+                  customer,
+                  guarantor,
+                  product,
+                  loanDate: data.loan_date,
+                  isPastDate: data.loan_date < today,
+                  routeName: route_ ? (route_.collector ? `${route_.name} · ${route_.collector.name}` : route_.name) : null,
+                  frequencyName: frequencies.find((f) => f.id === data.frequency)?.name ?? data.frequency,
+                  weekdaysLabel: weekdaysLabel(data.collection_weekdays),
+                  termDays,
+                  installmentsLabel: `${installments} ${installments === 1 ? `cuota ${singular}` : `cuotas ${plural}`}`,
+                  collectionDayCount,
+                  principal: toNumber(data.principal),
+                  interestRate: toNumber(data.interest_rate),
+                  quote,
+                  renewal: renewal ? { number: renewal.number, balance: renewal.balance } : null,
+                  netCash,
+                  attachments: data.attachment ? 1 : 0,
+                  notes: data.notes,
+              }
+            : null;
 
     const rows = quote ? (showAll ? quote.schedule : quote.schedule.slice(0, 8)) : [];
 
@@ -237,16 +274,39 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                         <Panel>
                             <PanelHeader
                                 title="Condiciones"
-                                description="Elige cada cuánto cobra. El tipo de préstamo sugiere el interés y el plazo: puedes cambiarlos para este cliente."
+                                description="Elige cada cuánto cobra. El tipo de préstamo sugiere el plazo en días y el interés: puedes cambiarlos para este cliente."
                             />
                             <div className="grid gap-4 p-4 md:grid-cols-2">
-                                <Field label="Tipo de préstamo" required error={errors.loan_product_id}>
-                                    <SimpleSelect
-                                        options={products.map((p) => ({ id: p.id, name: p.name }))}
-                                        value={data.loan_product_id}
-                                        onChange={chooseProduct}
-                                    />
-                                </Field>
+                                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+                                    <Field label="Tipo de préstamo" required error={errors.loan_product_id}>
+                                        <SimpleSelect
+                                            options={products.map((p) => ({ id: p.id, name: p.name }))}
+                                            value={data.loan_product_id}
+                                            onChange={chooseProduct}
+                                            placeholder="Elige un tipo de préstamo…"
+                                        />
+                                    </Field>
+                                    <Field
+                                        label="Fecha del préstamo"
+                                        required
+                                        htmlFor="loan_date"
+                                        error={errors.loan_date}
+                                        hint={
+                                            data.loan_date < today ? (
+                                                <span className="text-amber-600 dark:text-amber-400">Fecha pasada: habrá cuotas vencidas</span>
+                                            ) : data.loan_date > today ? (
+                                                'Las cuotas se cuentan desde esta fecha'
+                                            ) : undefined
+                                        }
+                                    >
+                                        <Input
+                                            id="loan_date"
+                                            type="date"
+                                            value={data.loan_date}
+                                            onChange={(e) => setData('loan_date', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
                                 <Field label="Ruta de cobranza" error={errors.collection_route_id} hint="Define qué cobrador lo visita.">
                                     <SimpleSelect
                                         options={routes.map((r) => ({ id: r.id, name: r.collector ? `${r.name} · ${r.collector.name}` : r.name }))}
@@ -259,7 +319,7 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                     label="Frecuencia de cobro"
                                     required
                                     error={errors.frequency}
-                                    hint="Cada cuánto paga el cliente. Al cambiarla, el plazo se convierte."
+                                    hint="Cada cuánto paga el cliente. El plazo sigue igual: cambia la cantidad de cuotas."
                                 >
                                     <div role="radiogroup" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                         {frequencies.map((frequency) => (
@@ -268,7 +328,7 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                                 type="button"
                                                 role="radio"
                                                 aria-checked={data.frequency === frequency.id}
-                                                onClick={() => chooseFrequency(frequency.id)}
+                                                onClick={() => setData('frequency', frequency.id)}
                                                 className={cn(
                                                     'h-control rounded-md border text-[13px] font-medium transition-colors',
                                                     data.frequency === frequency.id
@@ -287,7 +347,10 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                     error={errors.collection_weekdays}
                                     hint={`Se cobra: ${weekdaysLabel(data.collection_weekdays)}. Si una cuota cae en otro día, pasa al siguiente día de cobro.`}
                                 >
-                                    <WeekdayPicker value={data.collection_weekdays} onChange={chooseWeekdays} />
+                                    <WeekdayPicker
+                                        value={data.collection_weekdays}
+                                        onChange={(weekdays) => setData('collection_weekdays', weekdays)}
+                                    />
                                 </Field>
                                 <div className="grid gap-4 md:col-span-2 md:grid-cols-3">
                                     <Field
@@ -313,28 +376,38 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                         />
                                     </Field>
                                     <Field
-                                        label={`Plazo (${unit})`}
+                                        label="Plazo (días)"
                                         required
-                                        htmlFor="installments"
-                                        error={errors.installments}
+                                        htmlFor="term_days"
+                                        error={errors.term_days ?? (errors as Record<string, string>).installments}
                                         hint={
-                                            product && (
-                                                <SuggestedHint
-                                                    text={`Sugerido: ${suggestedInstallments} ${unit}`}
-                                                    show={data.installments !== String(suggestedInstallments)}
-                                                    onUse={() => setData('installments', String(suggestedInstallments))}
-                                                />
+                                            installments > 0 && (
+                                                <span className="grid gap-0.5">
+                                                    <span>
+                                                        <strong className="text-foreground">
+                                                            {installments} {installments === 1 ? `cuota ${singular}` : `cuotas ${plural}`}
+                                                        </strong>{' '}
+                                                        · {collectionDayCount} días de cobro
+                                                    </span>
+                                                    {suggestedDays !== null && (
+                                                        <SuggestedHint
+                                                            text={`Sugerido: ${suggestedDays} días`}
+                                                            show={termDays !== suggestedDays}
+                                                            onUse={() => setData('term_days', String(suggestedDays))}
+                                                        />
+                                                    )}
+                                                </span>
                                             )
                                         }
                                     >
                                         <Input
-                                            id="installments"
+                                            id="term_days"
                                             type="number"
                                             inputMode="numeric"
                                             min={1}
-                                            max={365}
-                                            value={data.installments}
-                                            onChange={(e) => setData('installments', e.target.value)}
+                                            max={3650}
+                                            value={data.term_days}
+                                            onChange={(e) => setData('term_days', e.target.value)}
                                             className="num font-semibold"
                                         />
                                     </Field>
@@ -385,24 +458,41 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                     <span>
                                         Interés <strong className="text-foreground">fijo</strong> sobre el monto, por todo el plazo
                                     </span>
-                                    <span>
-                                        Mora:{' '}
-                                        <strong className="text-foreground">
-                                            {product.late_fee_type === 'fixed'
-                                                ? `${money(product.late_fee_value)} por día`
-                                                : `${toNumber(product.late_fee_value)}% de la cuota por día`}
-                                        </strong>{' '}
-                                        desde {product.grace_days} día{product.grace_days === 1 ? '' : 's'} de gracia
-                                    </span>
+                                    {product.late_fee_type === 'none' ? (
+                                        <span>
+                                            <strong className="text-foreground">Sin mora</strong> por atraso
+                                        </span>
+                                    ) : (
+                                        <span>
+                                            Mora:{' '}
+                                            <strong className="text-foreground">
+                                                {product.late_fee_type === 'fixed'
+                                                    ? `${money(product.late_fee_value)} por día`
+                                                    : `${toNumber(product.late_fee_value)}% de la cuota por día`}
+                                            </strong>{' '}
+                                            desde {product.grace_days} día{product.grace_days === 1 ? '' : 's'} de gracia
+                                        </span>
+                                    )}
                                     <span>{product.skip_holidays ? 'No cobra feriados' : 'Cobra feriados'}</span>
                                 </div>
                             )}
                         </Panel>
+
+                        <Panel>
+                            <PanelHeader
+                                icon={Paperclip}
+                                title="Archivo (opcional)"
+                                description="Una foto o PDF: CI, boleta, garantía… Los demás se suben de a uno desde la ficha."
+                            />
+                            <div className="p-4">
+                                <AttachmentPicker file={data.attachment} onChange={(file) => setData('attachment', file)} error={errors.attachment} />
+                            </div>
+                        </Panel>
                     </div>
 
-                    {/* Simulador */}
-                    <div className="flex min-w-0 flex-col gap-4">
-                        <Panel className="xl:sticky xl:top-20">
+                    {/* Simulador: la tarjeta y el botón quedan fijos juntos al desplazar */}
+                    <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20 xl:self-start">
+                        <Panel>
                             <PanelHeader
                                 icon={Calculator}
                                 title="Simulación"
@@ -416,7 +506,7 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                         <QuoteFigure label="Interés" value={money(quote.interest)} />
                                         <QuoteFigure label={renewal ? 'Efectivo a entregar' : 'Desembolso'} value={money(netCash)} />
                                     </div>
-                                    <div className="max-h-[420px] overflow-auto">
+                                    <div className="max-h-[420px] overflow-auto xl:max-h-[max(10rem,min(420px,calc(100vh-28rem)))]">
                                         <table className="w-full text-[13px]">
                                             <thead className="bg-muted/60 text-muted-foreground sticky top-0 text-left text-[11px] uppercase">
                                                 <tr>
@@ -448,21 +538,31 @@ export default function LoanCreate({ products, frequencies, routes }: Props) {
                                         </button>
                                     )}
                                     <p className="text-muted-foreground flex items-center gap-1.5 border-t px-4 py-2.5 text-xs">
-                                        <CalendarDays className="size-3.5" /> Si se desembolsa hoy. Las fechas reales se fijan al desembolsar.
+                                        <CalendarDays className="size-3.5" /> Cuotas contadas desde el{' '}
+                                        {formatDay(data.loan_date || today, { day: '2-digit', month: 'short', year: 'numeric' })}.
                                     </p>
                                 </>
                             ) : (
-                                <p className="text-muted-foreground p-8 text-center text-sm">Escribe el monto y las cuotas para ver el cronograma.</p>
+                                <p className="text-muted-foreground p-8 text-center text-sm">
+                                    Elige el tipo de préstamo y escribe el monto para ver el cronograma.
+                                </p>
                             )}
                         </Panel>
 
-                        <Button type="submit" className="btn-brand w-full" disabled={processing || !customer}>
+                        <Button type="submit" className="btn-brand w-full" disabled={processing || !customer || !product}>
                             {processing && <LoaderCircle className="animate-spin" />}
                             Registrar solicitud
                         </Button>
                     </div>
                 </div>
             </form>
+            <LoanRequestConfirm
+                open={confirming}
+                summary={summary}
+                processing={processing}
+                onClose={() => setConfirming(false)}
+                onConfirm={register}
+            />
         </AdminLayout>
     );
 }

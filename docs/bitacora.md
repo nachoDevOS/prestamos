@@ -4,7 +4,97 @@
 
 Cada entrada registra el comportamiento que cambió, cómo se comprobó y qué queda por revisar. Las entradas más recientes van primero.
 
+## 15/12/2026
+
+### Panel · Un solo límite de subida y un archivo por vez
+
+Las variables `UPLOAD_IMAGE_MAX_MB`, `UPLOAD_FILE_MAX_MB` y `UPLOAD_LOAN_ATTACHMENTS_MAX` se reemplazaron por `UPLOAD_MAX_MB`, por defecto 5. Vale para toda foto o archivo. [UploadLimits](../app/Support/UploadLimits.php) ofrece `rule()`, `messages()` y `forPages()`. Las pantallas reciben `uploads.max_mb`. El tope de 10 adjuntos por préstamo quedó fijo en `LoanAttachment::MAX_PER_LOAN`.
+
+Los adjuntos de préstamos se suben de a uno. La [solicitud](../resources/js/pages/admin/loans/create.tsx) acepta un archivo opcional con el campo `attachment`, y la [ficha](../resources/js/components/admin/lending/loan-attachments.tsx) sube uno por vez. [LoanAttachmentService](../app/Services/LoanAttachmentService.php) recibe un solo archivo. Las fotos de clientes, inventario, fachadas, prendas y visitas pasaron de 3 o 4 MB a 5 MB por defecto. Se actualizaron `.env.example` y la guía en [§17](../GUIA.md#17-archivos-adjuntos-de-préstamos) y [§20](../GUIA.md#20-límites-de-subida).
+
+[LoanAttachmentTest](../tests/Feature/Lending/LoanAttachmentTest.php) cubre el archivo privado en el disco del sistema, el rechazo sin restos, el mismo tope para fotos y archivos, el acceso por permiso y el tope de 10 con baja lógica. La suite completa pasó con 257 pruebas y 2.619 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. No se revisó en navegador.
+
+### Préstamos · Adjuntos en el disco del sistema
+
+Los adjuntos de préstamos dejaron de usar la variable `ATTACHMENTS_DISK`. [LoanAttachmentService](../app/Services/LoanAttachmentService.php) los guarda en el disco de `FILESYSTEM_DISK`, igual que las fotos, pero con visibilidad privada y nombre aleatorio. Siguen saliendo solo por [LoanAttachmentController](../app/Http/Controllers/Admin/LoanAttachmentController.php). Se quitaron la clave `attachments` de [config/filesystems.php](../config/filesystems.php) y la variable de `.env.example`. Se actualizó la guía en [§17](../GUIA.md#17-archivos-adjuntos-de-préstamos). Pasaron las 5 pruebas de [LoanAttachmentTest](../tests/Feature/Lending/LoanAttachmentTest.php) con el disco simulado. No se probó contra el bucket real: si el bucket es público por política, los adjuntos también lo son para quien conozca la dirección exacta.
+
+### Panel · Límites de subida desde el .env
+
+Las fotos y los archivos del sistema tienen topes configurables:
+
+- `UPLOAD_IMAGE_MAX_MB`, por defecto 4, para fotos de clientes, fachadas, prendas, inventario y visitas.
+- `UPLOAD_FILE_MAX_MB`, por defecto 5, para cada adjunto de préstamo.
+- `UPLOAD_LOAN_ATTACHMENTS_MAX`, por defecto 10, para los adjuntos de cada préstamo.
+
+[config/uploads.php](../config/uploads.php) y [UploadLimits](../app/Support/UploadLimits.php) reemplazan los valores fijos en [CustomerRequest](../app/Http/Requests/Admin/CustomerRequest.php), [InventoryItemRequest](../app/Http/Requests/Admin/InventoryItemRequest.php), [PawnController](../app/Http/Controllers/Admin/PawnController.php), [CustomerAddressController](../app/Http/Controllers/Admin/CustomerAddressController.php), [CollectorController](../app/Http/Controllers/Field/CollectorController.php) y [LoanAttachmentService](../app/Services/LoanAttachmentService.php). Los mensajes indican el tope en MB. [HandleInertiaRequests](../app/Http/Middleware/HandleInertiaRequests.php) comparte los topes como `uploads`. [useUploadLimits](../resources/js/hooks/use-upload-limits.ts) los usa para avisar antes de enviar en la foto de clientes e inventario, las prendas, las fachadas, las visitas y los adjuntos. Se documentaron las variables en `.env.example` y la guía en [§20](../GUIA.md#20-límites-de-subida).
+
+Antes, las fotos de clientes, inventario y fachadas tenían un tope de 3 MB, y las de prendas y visitas, de 4 MB. Ahora todas usan 4 MB por defecto. Las pruebas de [LoanAttachmentTest](../tests/Feature/Lending/LoanAttachmentTest.php) y [CustomerManagementTest](../tests/Feature/Admin/CustomerManagementTest.php) cambian los topes por configuración y verifican mensajes y datos compartidos. La suite completa pasó con 257 pruebas y 2.609 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. No se revisó en navegador. El PHP local acepta 5 MB por archivo y 10 MB por envío.
+
+### Préstamos · Fecha del préstamo y resumen antes de registrar
+
+La [solicitud](../resources/js/pages/admin/loans/create.tsx) agrega **Fecha del préstamo** junto al tipo. Arranca en hoy y admite fechas pasadas o hasta un año adelante. La simulación y el desembolso cuentan las cuotas desde ella, mientras que la caja registra la salida el día real del desembolso. La [migración](../database/migrations/2026_12_15_043628_add_loan_date_to_loans_table.php) suma `loans.loan_date`, nulo en los préstamos anteriores, que siguen contando desde el desembolso. [LoanService::disburse](../app/Services/LoanService.php) usa esa fecha y la [ficha](../resources/js/pages/admin/loans/show.tsx) la muestra. **Registrar solicitud** abre el [resumen](../resources/js/components/admin/lending/loan-request-confirm.tsx) con cliente, condiciones, importes, vencimientos, renovación, archivos y observaciones, y avisa si la fecha es pasada. Se actualizó la guía en [§19](../GUIA.md#19-plazo-de-los-préstamos).
+
+Se aplicó la migración en MySQL local. [LendingScreensTest](../tests/Feature/Lending/LendingScreensTest.php) comprueba que se rechaza una fecha a más de un año, que un préstamo con fecha pasada empieza a vencer desde ella y que la salida de caja queda en el día del desembolso. La suite completa pasó con 256 pruebas y 2.595 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. No se revisó en navegador.
+
+### Préstamos · Plazo en días y cuotas según la frecuencia
+
+En la [solicitud](../resources/js/pages/admin/loans/create.tsx), el plazo se escribe en días. Arranca con el valor del tipo, se puede ajustar y tiene un enlace para volver al sugerido. Cambiar la frecuencia o los días de cobro ya no modifica el plazo. Debajo se muestran las cuotas y los días de cobro: 24 días semanales equivalen a 4 cuotas semanales y 24 días de cobro. [LoanController](../app/Http/Controllers/Admin/LoanController.php) recibe `term_days` y calcula las cuotas con [PaymentFrequency::installmentsFor](../app/Enums/PaymentFrequency.php) al simular y al registrar. Ya no acepta un número de cuotas enviado directamente. Los préstamos existentes no cambian. Se actualizó la guía en [§19](../GUIA.md#19-plazo-de-los-préstamos).
+
+La solicitud arranca sin tipo de préstamo elegido. El selector muestra "Elige un tipo de préstamo…", y el plazo y el interés quedan vacíos hasta elegirlo. El botón **Registrar solicitud** espera el tipo y el cliente.
+
+En pantallas anchas, la simulación y el botón **Registrar solicitud** quedan fijos juntos al desplazar. Antes, el botón quedaba debajo de la tarjeta. El cronograma ajusta su alto a la ventana para que el botón siga visible.
+
+[LendingScreensTest](../tests/Feature/Lending/LendingScreensTest.php) comprueba la simulación de 24 días semanales con 4 cuotas, el registro de 36 días ajustados con 6 cuotas y que un número de cuotas enviado a mano se ignora. La suite completa pasó con 255 pruebas y 2.578 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. No se revisó en navegador.
+
 ## 14/12/2026
+
+### Préstamos · Tipos sin mora
+
+[LateFeeType](../app/Enums/LateFeeType.php) suma la opción **Sin mora** (`none`). En [tipos de préstamo](../resources/js/pages/admin/catalogs/loan-products.tsx), el formulario oculta el valor y los días de gracia. [LoanProductRequest](../app/Http/Requests/Admin/LoanProductRequest.php) los guarda en cero y la lista muestra "Sin mora". La [solicitud](../resources/js/pages/admin/loans/create.tsx) y la [ficha](../resources/js/pages/admin/loans/show.tsx) lo indican. [LoanService::refreshLateFees](../app/Services/LoanService.php) no calcula recargo para esos préstamos. Las cuotas atrasadas siguen contando como vencidas. No hizo falta migración, porque la columna ya admitía el valor. Se actualizó la guía en [§18](../GUIA.md#18-tipos-de-préstamo-sin-mora).
+
+Dos pruebas nuevas en [LoanServiceTest](../tests/Feature/Lending/LoanServiceTest.php) cubren el guardado en cero y la ausencia de recargo con cuotas vencidas. La suite completa pasó con 255 pruebas y 2.576 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. No se revisó en navegador. Los préstamos existentes conservan la regla de mora con la que se registraron.
+
+Un tipo nuevo empieza en **Sin mora**. Si se cambia a fijo o porcentaje, el formulario propone Bs 2 o 2 % por día y 1 día de gracia.
+
+### Préstamos · Archivos adjuntos
+
+La [solicitud](../resources/js/pages/admin/loans/create.tsx) acepta fotos y PDF con el [selector de archivos](../resources/js/components/admin/lending/attachment-picker.tsx). La [ficha](../resources/js/pages/admin/loans/show.tsx) muestra el [panel de archivos](../resources/js/components/admin/lending/loan-attachments.tsx) para ver, descargar, subir y quitar. Se admiten JPG, PNG, WEBP o PDF de hasta 5 MB, con un máximo de 10 adjuntos vigentes por préstamo. Ver usa `prestamos.ver`; subir y quitar, `prestamos.crear`.
+
+[LoanAttachment](../app/Models/LoanAttachment.php) tiene auditoría, baja lógica y código público. [LoanAttachmentService](../app/Services/LoanAttachmentService.php) valida, bloquea el préstamo para respetar el tope y borra los archivos recién escritos si falla la base. [LoanController](../app/Http/Controllers/Admin/LoanController.php) registra la solicitud y los adjuntos en una transacción. [LoanAttachmentController](../app/Http/Controllers/Admin/LoanAttachmentController.php) entrega el archivo solo con permiso y desde su propio préstamo, con `nosniff` y sin caché compartida. Los archivos van al disco de `FILESYSTEM_DISK`, como privados. Se actualizaron las [rutas](../routes/admin.php), [los tipos](../resources/js/types/admin/lending.ts) y la guía en [§3](../GUIA.md#3-mapa-de-carpetas) y [§17](../GUIA.md#17-archivos-adjuntos-de-préstamos).
+
+Se aplicó en MySQL local la [migración](../database/migrations/2026_12_15_034120_create_loan_attachments_table.php), que solo crea la tabla. [LoanAttachmentTest](../tests/Feature/Lending/LoanAttachmentTest.php) cubre alta con la solicitud, rechazo sin restos, acceso por permiso y préstamo, descarga, tope y baja lógica. La suite completa pasó con 253 pruebas y 2.568 aserciones. Pasaron Pint, Prettier, ESLint, TypeScript y la compilación. Pint también normalizó el formato previo de `config/filesystems.php`. No se probó en navegador ni con un bucket privado.
+
+**Límites conocidos** · El cobrador tiene `prestamos.ver` y puede abrir los adjuntos de cualquier préstamo, igual que la ficha. Ese alcance sigue en los hallazgos pendientes de acceso. En producción, `local` requiere conservar `storage/app/private` entre despliegues.
+
+### Préstamos · Sin tarjetas de indicadores
+
+La [lista de préstamos](../resources/js/pages/admin/loans/index.tsx) ya no muestra Cartera por cobrar, En mora, Por aprobar / desembolsar ni Cobrado hoy. El filtro de estado sigue ofreciendo **En mora** y **Solicitado**. [LoanController](../app/Http/Controllers/Admin/LoanController.php) dejó de calcular `stats`. El tablero conserva sus indicadores.
+
+Pasaron las 7 pruebas que consultan la lista, con 304 aserciones, además de Pint, ESLint y TypeScript. No se revisó en navegador.
+
+### Ventas · Sin tarjetas de indicadores
+
+El [historial de ventas](../resources/js/pages/admin/sales/index.tsx) ya no muestra Ventas de hoy, Total de hoy ni Total del mes. [SaleController](../app/Http/Controllers/Admin/SaleController.php) dejó de calcular `stats`. Se ajustaron [InventorySaleTest](../tests/Feature/Lending/InventorySaleTest.php) y la guía en [§15](../GUIA.md#15-venta-de-artículos-del-inventario).
+
+Pasaron 18 pruebas con 341 aserciones, además de Pint, ESLint y TypeScript. No se revisó en navegador.
+
+### Panel · Filtros de tablas como Empeños
+
+La [barra de tablas](../resources/js/components/admin/common/table-toolbar.tsx) acerca por defecto los filtros al buscador en escritorio. En celular, cuando la pantalla informa `mobileFilterCount`, el buscador muestra "Buscar…" y los filtros se agrupan bajo **Filtros**. Se aplicó en [clientes](../resources/js/pages/admin/customers/index.tsx), [préstamos](../resources/js/pages/admin/loans/index.tsx), [usuarios](../resources/js/components/admin/users/users-toolbar.tsx), [ventas](../resources/js/pages/admin/sales/index.tsx), [inventario](../resources/js/pages/admin/inventory/index.tsx) y el [ejemplo de productos](../resources/js/pages/admin/examples/products.tsx). Los selectores de estado, ruta y rol usan el ancho de Empeños. Las tablas sin filtros no cambian. Se actualizó la guía en [§7](../GUIA.md#7-cómo-está-hecho-profesional-y-cómo-reutilizarlo).
+
+Pasaron Prettier, ESLint y TypeScript. No se revisó en navegador.
+
+### Panel · Sin indicaciones de teclado en pantalla
+
+La interfaz ya no muestra atajos ni teclas. Se quitaron el `(F2)` del buscador del [punto de venta](../resources/js/pages/admin/sales/pos.tsx), la tecla Enter en los resultados y en la ayuda del carrito vacío del [carrito](../resources/js/components/admin/sales/cart.tsx), el aviso Enter del [buscador de tablas](../resources/js/components/admin/common/table-toolbar.tsx) y el `Ctrl K` y la ayuda de teclas del [buscador rápido](../resources/js/components/admin/layout/command-menu.tsx). Los atajos siguen funcionando. Se conservaron los textos de ayuda de los campos de etiquetas que piden presionar Enter, porque explican cómo cargar el dato.
+
+Pasaron Prettier, ESLint y TypeScript. No se revisó en navegador.
+
+### Inventario · Sin tarjetas de indicadores y filtros como Empeños
+
+El [inventario](../resources/js/pages/admin/inventory/index.tsx) ya no muestra las tarjetas Disponibles, Costo en inventario, Valor de venta y Vendido este mes. El listado empieza en la tabla. [InventoryController](../app/Http/Controllers/Admin/InventoryController.php) dejó de calcular y enviar `stats`. Los indicadores de ventas del historial no cambian. La barra de filtros copia la de Empeños: estado, categoría y origen quedan junto al buscador en escritorio y se agrupan bajo **Filtros** en celular. El buscador indica que acepta número, código, nombre o descripción.
+
+Pasaron [InventoryManualTest](../tests/Feature/Lending/InventoryManualTest.php) e [InventorySaleTest](../tests/Feature/Lending/InventorySaleTest.php) con 34 pruebas y 524 aserciones, además de Pint, TypeScript y ESLint. No se revisó en navegador.
 
 ### Inventario · Registro manual y origen de los artículos
 

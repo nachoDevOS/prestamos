@@ -161,7 +161,7 @@ class InventoryManualTest extends TestCase
 
         $this->assertSoftDeleted('inventory_items', ['id' => $item->id, 'deleteUser_id' => $manager->id, 'deleteRole' => 'Administrador']);
         $this->assertSoftDeleted($item->publicCode);
-        $this->get(route('admin.inventory.index'))->assertInertia(fn (AssertableInertia $page) => $page->where('items.total', 0)->where('stats.available', 0));
+        $this->get(route('admin.inventory.index'))->assertInertia(fn (AssertableInertia $page) => $page->where('items.total', 0));
         $this->getJson(route('admin.pos.search', ['q' => $item->number]))->assertOk()->assertExactJson([]);
         $this->assertDatabaseCount('cash_movements', 0);
     }

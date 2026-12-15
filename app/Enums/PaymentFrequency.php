@@ -52,6 +52,15 @@ enum PaymentFrequency: string
         };
     }
 
+    /**
+     * Cuotas que resultan de repartir un plazo en días de cobro: 24 días (Lun a Sáb) = 24 diarias = 4 semanales
+     * ≈ 2 quincenales ≈ 1 mensual. Se redondea a la cuota más cercana y nunca baja de 1.
+     */
+    public function installmentsFor(int $termDays, int $weekdaysPerWeek = 6): int
+    {
+        return max(1, (int) round($termDays / $this->collectionDays($weekdaysPerWeek)));
+    }
+
     /** Fecha de la cuota siguiente (sin saltar feriados: eso lo hace LoanCalculator). */
     public function next(CarbonInterface $date): CarbonInterface
     {

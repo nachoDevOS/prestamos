@@ -295,14 +295,16 @@ class CustomerManagementTest extends TestCase
         $this->assertSame(0, Customer::count());
     }
 
-    public function test_the_photo_can_weigh_up_to_3_mb_and_no_more()
+    public function test_the_photo_can_weigh_up_to_the_configured_limit_and_no_more()
     {
+        // El tope sale de UPLOAD_MAX_MB
+        config(['uploads.max_mb' => 3]);
         Storage::fake(config('filesystems.default'));
         $admin = $this->admin();
 
         $this->actingAs($admin)->post('/admin/customers', $this->validData([
             'photo' => UploadedFile::fake()->image('pesada.jpg')->size(3073),
-        ]))->assertSessionHasErrors(['photo' => 'La foto no puede pasar de 3 MB.']);
+        ]))->assertSessionHasErrors(['photo' => 'La foto no puede pesar más de 3 MB.']);
         $this->assertSame(0, Customer::count());
 
         $this->post('/admin/customers', $this->validData([

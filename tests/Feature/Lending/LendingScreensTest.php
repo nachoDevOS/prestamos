@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Lending;
 
+use App\Enums\CashMovementType;
 use App\Enums\PaymentFrequency;
 use App\Models\CollectionRoute;
 use App\Models\Customer;
@@ -156,21 +157,25 @@ class LendingScreensTest extends TestCase
         $this->assertFalse($register->isOpen());
     }
 
-    public function test_the_request_form_accepts_its_own_frequency_interest_and_term()
+    public function test_the_request_term_is_written_in_days_and_split_by_frequency()
     {
+        // 24 días de cobro (Lun a Sáb) cobrando semanal son 4 cuotas; un número de cuotas enviado a mano se ignora
         $product = LoanProduct::factory()->create();
         $customer = Customer::factory()->create();
 
         $this->actingAs($this->admin)
-            ->getJson(route('admin.loans.quote', ['product' => $product->id, 'principal' => 1000, 'installments' => 10, 'interest_rate' => 25, 'frequency' => 'weekly']))
+            ->getJson(route('admin.loans.quote', ['product' => $product->id, 'principal' => 1000, 'term_days' => 24, 'installments' => 10, 'interest_rate' => 25, 'frequency' => 'weekly']))
             ->assertOk()
-            ->assertJson(['interest' => '250.00', 'installment' => '125.00', 'schedule' => [['due_date' => '2026-12-14'], ['due_date' => '2026-12-21']]]);
+            ->assertJsonCount(4, 'schedule')
+            ->assertJson(['interest' => '250.00', 'installment' => '313.00', 'schedule' => [['due_date' => '2026-12-14'], ['due_date' => '2026-12-21']]]);
 
         $this->actingAs($this->admin)
             ->post(route('admin.loans.store'), [
                 'customer' => $customer->code,
                 'loan_product_id' => $product->id,
                 'principal' => 1000,
+                'term_days' => 36,
+                'loan_date' => '2026-12-07',
                 'installments' => 10,
                 'interest_rate' => 25,
                 'frequency' => 'weekly',
@@ -182,7 +187,33 @@ class LendingScreensTest extends TestCase
         $loan = Loan::where('customer_id', $customer->id)->sole();
         $this->assertSame('25.00', $loan->interest_rate);
         $this->assertSame(PaymentFrequency::Weekly, $loan->frequency);
+        // 36 días ajustados a mano = 6 cuotas semanales
+        $this->assertSame(6, $loan->installments_count);
         $this->assertSame('1250.00', $loan->total_amount);
+    }
+
+    public function test_the_schedule_counts_from_the_loan_date_while_cash_leaves_on_the_disbursement_day()
+    {
+        // Hoy es lunes 7 de diciembre; el préstamo se carga con fecha martes 1
+        $customer = Customer::factory()->create();
+        $request = fn (string $date) => $this->actingAs($this->admin)->post(route('admin.loans.store'), [
+            'customer' => $customer->code, 'loan_product_id' => LoanProduct::factory()->create()->id, 'principal' => 1000,
+            'term_days' => 24, 'loan_date' => $date, 'interest_rate' => 20, 'frequency' => 'daily', 'collection_weekdays' => [1, 2, 3, 4, 5, 6],
+        ]);
+
+        $request('2027-12-08')->assertSessionHasErrors('loan_date');
+        $request('2026-12-01')->assertSessionHasNoErrors();
+
+        $loan = Loan::where('customer_id', $customer->id)->sole();
+        $this->assertSame('2026-12-01', $loan->loan_date->toDateString());
+        $loans = app(LoanService::class);
+        $loans->approve($loan, $this->admin);
+        $loan = $loans->disburse($loan, app(CashRegisterService::class)->open($this->admin, 500000), $this->admin);
+
+        $this->assertSame('2026-12-02', $loan->first_due_date->toDateString());
+        $this->assertSame('2026-12-07', $loan->disbursed_at->toDateString());
+        $this->assertDatabaseHas('cash_movements', ['source_id' => $loan->id, 'type' => CashMovementType::LoanDisbursement->value, 'amount' => '1000.00']);
+        $this->actingAs($this->admin)->get(route('admin.loans.show', $loan))->assertInertia(fn (AssertableInertia $page) => $page->where('loan.loan_date', '2026-12-01'));
     }
 
     public function test_payment_receipt_renders_for_printing()

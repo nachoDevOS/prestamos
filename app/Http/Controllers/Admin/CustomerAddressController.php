@@ -6,6 +6,7 @@ use App\Enums\AddressType;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Support\UploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -50,9 +51,9 @@ class CustomerAddressController extends Controller
             'visit_hours' => ['nullable', 'string', 'max:80'],
             'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
-            'photo' => ['nullable', 'image', 'max:3072'],
+            'photo' => ['nullable', 'image', UploadLimits::rule()],
             'remove_photo' => ['nullable', 'boolean'],
-        ], [], ['type' => 'tipo', 'address' => 'dirección', 'reference' => 'referencia', 'visit_hours' => 'horario', 'photo' => 'foto']);
+        ], UploadLimits::messages(['photo' => 'La foto']), ['type' => 'tipo', 'address' => 'dirección', 'reference' => 'referencia', 'visit_hours' => 'horario', 'photo' => 'foto']);
 
         return ['photo' => $this->storeImage($request, 'photo', 'customer-places', $address?->photo)]
             + collect($data)->except(['photo', 'remove_photo'])->all();

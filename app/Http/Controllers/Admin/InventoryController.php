@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InventoryItemRequest;
 use App\Models\InventoryItem;
 use App\Models\PawnCategory;
-use App\Models\Sale;
 use App\Services\CashRegisterService;
 use App\Services\InventoryService;
 use App\Support\Money;
@@ -56,17 +55,9 @@ class InventoryController extends Controller
                 'margin' => Money::amount(Money::cents($item->sale_price) - Money::cents($item->cost)),
             ]);
 
-        $available = InventoryItem::available();
-
         return Inertia::render('admin/inventory/index', [
             'items' => $items,
             'filters' => $filters,
-            'stats' => [
-                'available' => (clone $available)->count(),
-                'cost' => Money::amount(Money::cents((clone $available)->sum('cost'))),
-                'value' => Money::amount(Money::cents((clone $available)->sum('sale_price'))),
-                'sold_month' => $request->user()->can('ventas.ver') ? Money::amount(Money::cents(Sale::where('sold_at', '>=', now()->startOfMonth())->sum('total'))) : null,
-            ],
             'statuses' => InventoryStatus::options(),
             'origins' => InventoryOrigin::options(),
             'categories' => PawnCategory::orderBy('name')->get(['id', 'name', 'is_active']),

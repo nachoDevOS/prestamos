@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ExampleController;
 use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\LoanAttachmentController;
 use App\Http\Controllers\Admin\LoanController;
 use App\Http\Controllers\Admin\LoanProductController;
 use App\Http\Controllers\Admin\MonitorController;
@@ -87,6 +88,9 @@ Route::middleware('auth')->group(function () {
         Route::post('loans/{loan}/payments', [LoanController::class, 'pay'])->name('loans.pay')->middleware('can:prestamos.cobrar');
         Route::post('loans/{loan}/payments/{payment}/void', [LoanController::class, 'voidPayment'])->name('loans.payments.void')->middleware('can:prestamos.anular');
         Route::get('loans/{loan}/payments/{payment}/receipt', [LoanController::class, 'receipt'])->name('loans.receipt')->middleware('can:prestamos.ver');
+        Route::post('loans/{loan}/attachments', [LoanAttachmentController::class, 'store'])->name('loans.attachments.store')->middleware('can:prestamos.crear');
+        Route::get('loans/{loan}/attachments/{attachment}', [LoanAttachmentController::class, 'show'])->name('loans.attachments.show')->middleware('can:prestamos.ver');
+        Route::delete('loans/{loan}/attachments/{attachment}', [LoanAttachmentController::class, 'destroy'])->name('loans.attachments.destroy')->middleware('can:prestamos.crear');
 
         // Empeños: prendas en garantía, interés mensual, rescate y adjudicación. Lógica en App\Services\PawnService
         Route::get('pawns', [PawnController::class, 'index'])->name('pawns.index')->middleware('can:empenos.ver');

@@ -21,8 +21,9 @@
  */
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
-import { CornerDownLeft, Search, SlidersHorizontal } from 'lucide-react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 /** Opciones de "Mostrar N registros". Deben coincidir con PER_PAGE_OPTIONS en app/Http/Controllers/Controller.php */
@@ -42,9 +43,9 @@ interface TableToolbarProps {
     /** Se llama al presionar Enter o tras 3 s sin escribir, con el texto a buscar */
     onSearch: (value: string) => void;
     searchPlaceholder?: string;
-    /** En escritorio, acerca los filtros al lado izquierdo del buscador. */
+    /** En escritorio, acerca los filtros al lado izquierdo del buscador. Activo por defecto en todo el panel. */
     filtersBySearch?: boolean;
-    /** En móvil, deja el buscador a mano y agrupa las opciones bajo Filtros. */
+    /** En móvil, deja el buscador a mano, acorta su texto a "Buscar…" y agrupa las opciones bajo Filtros. */
     mobileFilterCount?: number;
     /** Filtros propios de cada tabla (ej: rol, estado) */
     children?: React.ReactNode;
@@ -56,11 +57,12 @@ export function TableToolbar({
     search,
     onSearch,
     searchPlaceholder = 'Buscar...',
-    filtersBySearch = false,
+    filtersBySearch = true,
     mobileFilterCount,
     children,
 }: TableToolbarProps) {
     // Lo que el usuario está escribiendo (todavía no buscado)
+    const mobile = useIsMobile();
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [text, setText] = useState(search);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -83,8 +85,6 @@ export function TableToolbar({
         clearTimeout(timer.current);
         if (text.trim() !== search) onSearch(text.trim());
     };
-
-    const pending = text.trim() !== search;
 
     return (
         <div
@@ -140,21 +140,10 @@ export function TableToolbar({
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={onKeyDown}
-                    placeholder={searchPlaceholder}
-                    className={cn('h-control pr-16 pl-9', mobileFilterCount !== undefined && 'max-md:h-11 max-md:pr-2')}
-                    aria-label="Buscar (presiona Enter)"
+                    placeholder={mobile && mobileFilterCount !== undefined ? 'Buscar…' : searchPlaceholder}
+                    className={cn('h-control pr-3 pl-9', mobileFilterCount !== undefined && 'max-md:h-11 max-md:pr-2')}
+                    aria-label="Buscar"
                 />
-                {/* Aviso "Enter" mientras hay texto sin buscar */}
-                {pending && (
-                    <kbd
-                        className={cn(
-                            'text-muted-foreground bg-muted pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium',
-                            mobileFilterCount !== undefined && 'max-md:hidden',
-                        )}
-                    >
-                        Enter <CornerDownLeft className="size-3" />
-                    </kbd>
-                )}
             </div>
             {mobileFilterCount !== undefined && (
                 <button

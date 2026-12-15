@@ -48,7 +48,7 @@ class LoanProduct extends Model
     /** Plazo sugerido convertido a cuotas de la frecuencia elegida: 24 días ≈ 4 semanas ≈ 1 mes. */
     public function suggestedInstallments(PaymentFrequency $frequency): int
     {
-        return max(1, (int) round($this->default_term_days / $frequency->collectionDays(count(Weekdays::normalize($this->collection_weekdays)))));
+        return $frequency->installmentsFor($this->default_term_days, count(Weekdays::normalize($this->collection_weekdays)));
     }
 
     public function loans(): HasMany

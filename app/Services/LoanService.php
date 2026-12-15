@@ -86,6 +86,7 @@ class LoanService
             'late_fee_value' => $product->late_fee_value,
             'grace_days' => $product->grace_days,
             'status' => LoanStatus::Requested,
+            'loan_date' => $data['loan_date'] ?? null,
             'notes' => $data['notes'] ?? null,
         ]);
     }
@@ -142,9 +143,11 @@ class LoanService
                 }
             }
 
+            // Las cuotas se cuentan desde la fecha del préstamo elegida en la solicitud; sin ella, desde hoy.
+            // La caja registra la salida igual en el día real del desembolso.
             $quote = $this->calculator->quote(
                 Money::cents($loan->principal), (float) $loan->interest_rate, $loan->installments_count,
-                $loan->frequency, $date, Weekdays::normalize($loan->collection_weekdays), $loan->skip_holidays,
+                $loan->frequency, $loan->loan_date?->toImmutable() ?? $date, Weekdays::normalize($loan->collection_weekdays), $loan->skip_holidays,
             );
 
             foreach ($quote['schedule'] as $row) {
@@ -301,11 +304,12 @@ class LoanService
     /**
      * Mora de cada cuota vencida y sin pagar: por cada día de atraso pasados los días de gracia.
      * Tope: el monto de la cuota (la mora nunca supera a la cuota). Nunca baja de lo ya pagado.
+     * Los préstamos "Sin mora" no generan recargo: sus cuotas atrasadas solo cuentan como vencidas.
      */
     public function refreshLateFees(Loan $loan, CarbonImmutable $today): void
     {
         $value = Money::cents($loan->late_fee_value);
-        if ($value <= 0 || $loan->status !== LoanStatus::Active) {
+        if ($loan->late_fee_type === LateFeeType::None || $value <= 0 || $loan->status !== LoanStatus::Active) {
             return;
         }
 

@@ -17,6 +17,7 @@ use App\Services\LoanService;
 use App\Services\SettlementService;
 use App\Support\Geo;
 use App\Support\Money;
+use App\Support\UploadLimits;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -164,8 +165,8 @@ class CollectorController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0'],
-            'photo' => ['nullable', 'image', 'max:4096'],
-        ], [], ['result' => 'resultado', 'promise_date' => 'fecha de la promesa', 'photo' => 'foto']);
+            'photo' => ['nullable', 'image', UploadLimits::rule()],
+        ], UploadLimits::messages(['photo' => 'La foto']), ['result' => 'resultado', 'promise_date' => 'fecha de la promesa', 'photo' => 'foto']);
 
         $distance = isset($data['latitude'], $data['longitude'])
             ? Geo::nearest((float) $data['latitude'], (float) $data['longitude'], $loan->customer->mapPoints())

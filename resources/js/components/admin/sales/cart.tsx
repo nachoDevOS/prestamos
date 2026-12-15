@@ -6,7 +6,7 @@ import { money } from '@/lib/money';
 import { useStorageUrl } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { type SaleProduct } from '@/types/admin/lending';
-import { Banknote, Boxes, CornerDownLeft, Hash, Package, Search, ShoppingCart, Tag, Trash2, type LucideIcon } from 'lucide-react';
+import { Banknote, Boxes, Hash, Package, Search, ShoppingCart, Tag, Trash2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 function ProductPhoto({ product, className }: { product: SaleProduct; className: string }) {
@@ -66,15 +66,7 @@ export function ProductResult({ product, inCart }: { product: SaleProduct; inCar
                 <span className="num text-muted-foreground">
                     Cantidad en lote: <span className="text-foreground font-semibold">{product.quantity}</span>
                 </span>
-                <span className="text-primary flex items-center gap-1.5 font-medium">
-                    {inCart ? (
-                        'En el carrito'
-                    ) : (
-                        <>
-                            Agregar <kbd className="bg-muted text-muted-foreground rounded border px-1 text-[9px] font-medium">Enter</kbd>
-                        </>
-                    )}
-                </span>
+                <span className="text-primary flex items-center gap-1.5 font-medium">{inCart ? 'En el carrito' : 'Agregar'}</span>
             </div>
         </div>
     );
@@ -84,7 +76,6 @@ function EmptyCart() {
     const tips: { icon: LucideIcon; title: string; text: string }[] = [
         { icon: Search, title: 'Busca', text: 'por nombre o descripción' },
         { icon: Hash, title: 'Escribe el N°', text: 'del artículo para agregarlo directo' },
-        { icon: CornerDownLeft, title: 'Enter', text: 'agrega el primer resultado' },
     ];
     return (
         <div className="flex h-full min-h-72 flex-col items-center justify-center gap-5 p-6 text-center">
@@ -98,7 +89,7 @@ function EmptyCart() {
                 <p className="font-display text-lg font-semibold">Listo para vender</p>
                 <p className="text-muted-foreground text-sm">Agrega artículos al carrito para empezar.</p>
             </div>
-            <div className="grid w-full max-w-xl gap-2 sm:grid-cols-3">
+            <div className="grid w-full max-w-md gap-2 sm:grid-cols-2">
                 {tips.map(({ icon: Icon, title, text }) => (
                     <div key={title} className="bg-muted/40 ring-border rounded-lg p-3 text-left ring-1">
                         <Icon className="text-primary mb-1.5 size-4" />

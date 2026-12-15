@@ -29,7 +29,7 @@ class Loan extends Model
         'number', 'customer_id', 'guarantor_id', 'loan_product_id', 'collection_route_id', 'previous_loan_id',
         'frequency', 'principal', 'interest_rate', 'interest_amount', 'total_amount', 'installments_count', 'installment_amount',
         'collection_weekdays', 'skip_holidays', 'late_fee_type', 'late_fee_value', 'grace_days',
-        'status', 'notes', 'approved_at', 'approvedUser_id', 'rejection_reason',
+        'status', 'loan_date', 'notes', 'approved_at', 'approvedUser_id', 'rejection_reason',
         'disbursed_at', 'disbursedUser_id', 'disbursement_cash_register_id', 'first_due_date', 'last_due_date',
         'paid_amount', 'late_fee_paid', 'paid_at', 'cancelled_at', 'cancel_reason',
     ];
@@ -56,6 +56,7 @@ class Loan extends Model
             'disbursed_at' => 'datetime',
             'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'loan_date' => 'date:Y-m-d',
             'first_due_date' => 'date:Y-m-d',
             'last_due_date' => 'date:Y-m-d',
         ];
@@ -109,6 +110,12 @@ class Loan extends Model
     public function visits(): HasMany
     {
         return $this->hasMany(CollectionVisit::class)->latest('visited_at');
+    }
+
+    /** Fotos y PDF adjuntos (CI, boletas, garantías). */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(LoanAttachment::class)->latest('id');
     }
 
     /** Saldo de cuotas (capital + interés) sin la mora, en centavos. */

@@ -34,8 +34,6 @@ const pages: CommandItem[] = [
     { title: 'Apariencia', group: 'Ajustes', url: '/settings/appearance', icon: Palette },
 ];
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-
 export function CommandMenu() {
     const can = useCan();
     const [open, setOpen] = useState(false);
@@ -109,7 +107,6 @@ export function CommandMenu() {
             >
                 <Search className="size-4 shrink-0" />
                 <span className="hidden flex-1 text-left sm:inline">Buscar…</span>
-                <kbd className="bg-background hidden rounded border px-1.5 font-sans text-[11px] font-medium sm:inline">{isMac ? '⌘' : 'Ctrl'} K</kbd>
             </button>
 
             <Dialog open={open} onOpenChange={setOpen}>
@@ -151,11 +148,6 @@ export function CommandMenu() {
                                 </div>
                             );
                         })}
-                    </div>
-                    <div className="text-muted-foreground flex gap-4 border-t px-4 py-2 text-[11px]">
-                        <span>↑↓ moverse</span>
-                        <span>↵ abrir</span>
-                        <span>Esc cerrar</span>
                     </div>
                 </DialogContent>
             </Dialog>

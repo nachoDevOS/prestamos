@@ -45,6 +45,8 @@ export interface SharedData {
     flash: Flash;
     /** Dirección pública del bucket S3 (AWS_URL): las imágenes son aws_url/ruta. Ver lib/storage.ts */
     aws_url?: string | null;
+    /** Tope de subida en MB (UPLOAD_MAX_MB del .env). Leerlo con useUploadLimits() */
+    uploads: { max_mb: number };
     [key: string]: unknown;
 }
 

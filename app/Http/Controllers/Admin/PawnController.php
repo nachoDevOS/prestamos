@@ -21,6 +21,7 @@ use App\Services\PawnService;
 use App\Support\Money;
 use App\Support\PaymentSplit;
 use App\Support\SalePrice;
+use App\Support\UploadLimits;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -156,9 +157,10 @@ class PawnController extends Controller
             'items.*.features.*' => ['nullable', 'string', 'max:120'],
             'items.*.appraised_value' => ['required', 'numeric', 'min:1'],
             'items.*.loan_amount' => ['required', 'numeric', 'min:0.01'],
-            'items.*.photo' => ['nullable', 'image', 'max:4096'],
+            'items.*.photo' => ['nullable', 'image', UploadLimits::rule()],
         ], [
             'disbursed_at.before_or_equal' => 'La fecha del empeño no puede ser futura.',
+            ...UploadLimits::messages(['items.*.photo' => 'La foto de la prenda']),
         ], [
             'customer' => 'cliente', 'principal' => 'monto a prestar', 'term_months' => 'plazo', 'disbursed_at' => 'fecha del empeño',
             'items' => 'prendas', 'items.*.description' => 'descripción', 'items.*.appraised_value' => 'avalúo', 'items.*.loan_amount' => 'monto a prestar',

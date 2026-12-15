@@ -17,11 +17,18 @@ class LoanProductRequest extends FormRequest
         return true;
     }
 
-    /** Días de cobro ordenados y sin repetir: ["6", "1"] → [1, 6]. */
+    /**
+     * Días de cobro ordenados y sin repetir: ["6", "1"] → [1, 6].
+     * Sin mora: el valor y los días de gracia se guardan en cero, aunque el formulario mande otros.
+     */
     protected function prepareForValidation(): void
     {
         if (is_array($this->input('collection_weekdays')) && $this->input('collection_weekdays') !== []) {
             $this->merge(['collection_weekdays' => Weekdays::normalize($this->input('collection_weekdays'))]);
+        }
+
+        if ($this->input('late_fee_type') === LateFeeType::None->value) {
+            $this->merge(['late_fee_value' => 0, 'grace_days' => 0]);
         }
     }
 

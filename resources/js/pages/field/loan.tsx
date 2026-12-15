@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCan } from '@/hooks/use-can';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import FieldLayout from '@/layouts/field/field-layout';
 import { formatDateTime, formatDay, localToday } from '@/lib/format';
 import { distance, money, toNumber } from '@/lib/money';
@@ -278,7 +279,8 @@ export default function FieldLoan({
 
 function VisitDialog({ open, onClose, loanCode, results }: { open: boolean; onClose: () => void; loanCode: string; results: Option[] }) {
     const [locating, setLocating] = useState(false);
-    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm<{
+    const limits = useUploadLimits();
+    const { data, setData, post, processing, errors, reset, clearErrors, setError, transform } = useForm<{
         result: string;
         promise_date: string;
         promise_amount: string;
@@ -366,7 +368,17 @@ function VisitDialog({ open, onClose, loanCode, results }: { open: boolean; onCl
                                 accept="image/*"
                                 capture="environment"
                                 className="sr-only"
-                                onChange={(e) => setData('photo', e.target.files?.[0] ?? null)}
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0] ?? null;
+                                    const tooLarge = file ? limits.sizeError(file) : undefined;
+                                    if (tooLarge) {
+                                        e.target.value = '';
+                                        setError('photo', tooLarge);
+                                        return;
+                                    }
+                                    clearErrors('photo');
+                                    setData('photo', file);
+                                }}
                             />
                         </label>
                     </Field>

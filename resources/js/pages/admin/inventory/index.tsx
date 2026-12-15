@@ -4,7 +4,6 @@ import { ErrorsAlert, NoCashRegisterNotice } from '@/components/admin/common/err
 import { PageHeader } from '@/components/admin/common/page-header';
 import { ActionButton, DetailAction, RowActions } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
-import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { ManualInventoryDialog } from '@/components/admin/lending/manual-inventory-dialog';
@@ -16,12 +15,12 @@ import { useCan } from '@/hooks/use-can';
 import { useFilters } from '@/hooks/use-filters';
 import AdminLayout from '@/layouts/admin/admin-layout';
 import { formatDay } from '@/lib/format';
-import { money, moneyShort, sumMoney, toNumber } from '@/lib/money';
+import { money, sumMoney, toNumber } from '@/lib/money';
 import { useStorageUrl } from '@/lib/storage';
 import { type BreadcrumbItem, type Paginated } from '@/types';
 import { type InventoryRow, type ListFilters, type OpenCashRegister, type Option } from '@/types/admin/lending';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Boxes, Gem, Pencil, Plus, Printer, ShoppingCart, Tag, Trash2, TrendingUp } from 'lucide-react';
+import { Boxes, Gem, Pencil, Plus, Printer, ShoppingCart, Tag, Trash2 } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
 
 /*
@@ -37,14 +36,13 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface Props {
     items: Paginated<InventoryRow>;
     filters: ListFilters;
-    stats: { available: number; cost: string; value: string; sold_month: string | null };
     statuses: Option[];
     origins: Option[];
     categories: (Option & { is_active: boolean })[];
     cashRegister: OpenCashRegister;
 }
 
-export default function InventoryIndex({ items, filters, stats, statuses, origins, categories, cashRegister }: Props) {
+export default function InventoryIndex({ items, filters, statuses, origins, categories, cashRegister }: Props) {
     const can = useCan();
     const imageUrl = useStorageUrl();
     const applyFilters = useFilters('admin.inventory.index', filters);
@@ -95,31 +93,25 @@ export default function InventoryIndex({ items, filters, stats, statuses, origin
                 {!cashRegister && can('ventas.crear') && <NoCashRegisterNotice action="vender" />}
 
                 {!manual && <ErrorsAlert keys={['item']} />}
-                <StatGrid>
-                    <StatCard icon={Boxes} label="Disponibles" value={stats.available} />
-                    <StatCard icon={Tag} label="Costo en inventario" value={moneyShort(stats.cost)} tone="slate" />
-                    <StatCard icon={Gem} label="Valor de venta" value={moneyShort(stats.value)} tone="violet" />
-                    {stats.sold_month !== null && (
-                        <StatCard icon={TrendingUp} label="Vendido este mes" value={moneyShort(stats.sold_month)} tone="green" colorValue />
-                    )}
-                </StatGrid>
-
                 <div className="surface overflow-hidden rounded-xl">
                     <TableToolbar
+                        mobileFilterCount={
+                            [filters.status && filters.status !== 'available', filters.category, filters.origin].filter(Boolean).length
+                        }
                         perPage={Number(filters.per_page ?? 10)}
                         onPerPageChange={(n) => applyFilters({ per_page: String(n) })}
                         search={filters.search ?? ''}
                         onSearch={(search) => applyFilters({ search })}
-                        searchPlaceholder="Artículo o N°…"
+                        searchPlaceholder="Nº, código, nombre o descripción"
                     >
                         <SimpleSelect
-                            className="w-36"
+                            className="w-44"
                             options={statuses}
                             value={filters.status ?? 'available'}
                             onChange={(status) => applyFilters({ status })}
                         />
                         <SimpleSelect
-                            className="w-44"
+                            className="w-52"
                             options={categories}
                             value={filters.category}
                             onChange={(category) => applyFilters({ category })}

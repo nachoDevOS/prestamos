@@ -5,12 +5,10 @@
  */
 import InputError from '@/components/shared/input-error';
 import { Button } from '@/components/ui/button';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import { cn } from '@/lib/utils';
 import { Camera, ImagePlus, LoaderCircle, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-
-/** Mismo tope que CustomerRequest (max:3072). */
-const MAX_BYTES = 3 * 1024 * 1024;
 
 interface CustomerPhotoFieldProps {
     alt?: string;
@@ -28,6 +26,8 @@ export function CustomerPhotoField({ alt = 'Foto del cliente', currentUrl, file,
     const [dragging, setDragging] = useState(false);
     const [camera, setCamera] = useState(false);
     const [localError, setLocalError] = useState<string>();
+    // Mismo tope que el servidor (UPLOAD_MAX_MB)
+    const limits = useUploadLimits();
 
     // Vista previa del archivo elegido. La URL temporal se libera al cambiar de archivo
     useEffect(() => {
@@ -46,8 +46,9 @@ export function CustomerPhotoField({ alt = 'Foto del cliente', currentUrl, file,
             setLocalError('Elige una imagen (JPG, PNG, WEBP…).');
             return;
         }
-        if (candidate.size > MAX_BYTES) {
-            setLocalError('La foto no puede pasar de 3 MB.');
+        const tooLarge = limits.sizeError(candidate);
+        if (tooLarge) {
+            setLocalError(tooLarge);
             return;
         }
         setLocalError(undefined);
@@ -101,7 +102,7 @@ export function CustomerPhotoField({ alt = 'Foto del cliente', currentUrl, file,
                     >
                         <ImagePlus className="size-8" />
                         <span className="text-sm font-medium">{dragging ? 'Suelta la imagen aquí' : 'Arrastra la foto o haz clic'}</span>
-                        <span className="text-xs">JPG, PNG o WEBP · hasta 3 MB</span>
+                        <span className="text-xs">JPG, PNG o WEBP · hasta {limits.maxMb} MB</span>
                     </button>
                 )}
                 {shown && (

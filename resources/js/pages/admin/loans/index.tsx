@@ -2,7 +2,6 @@ import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-tabl
 import { PageHeader } from '@/components/admin/common/page-header';
 import { RowActions, ViewLink } from '@/components/admin/common/row-actions';
 import { SimpleSelect } from '@/components/admin/common/simple-select';
-import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { CustomerAvatar } from '@/components/admin/customers/customer-avatar';
@@ -13,12 +12,12 @@ import { Button } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
 import { useFilters } from '@/hooks/use-filters';
 import AdminLayout from '@/layouts/admin/admin-layout';
-import { money, moneyShort } from '@/lib/money';
+import { money } from '@/lib/money';
 import { useStorageUrl } from '@/lib/storage';
 import { type BreadcrumbItem, type Paginated } from '@/types';
 import { type ListFilters, type LoanRow, type Option } from '@/types/admin/lending';
 import { Head, Link } from '@inertiajs/react';
-import { AlertTriangle, Banknote, ClipboardCheck, HandCoins, Plus, Wallet } from 'lucide-react';
+import { HandCoins, Plus } from 'lucide-react';
 
 /*
  * PÁGINA: Préstamos  (ruta /admin/loans, permiso prestamos.ver)
@@ -33,13 +32,12 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface Props {
     loans: Paginated<LoanRow>;
     filters: ListFilters;
-    stats: { portfolio: string; active: number; overdue: number; pending: number; collected_today: string };
     statuses: Option[];
     routes: Option[];
     products: Option[];
 }
 
-export default function LoansIndex({ loans, filters, stats, statuses, routes, products }: Props) {
+export default function LoansIndex({ loans, filters, statuses, routes, products }: Props) {
     const can = useCan();
     const imageUrl = useStorageUrl();
     const applyFilters = useFilters('admin.loans.index', filters);
@@ -64,32 +62,6 @@ export default function LoansIndex({ loans, filters, stats, statuses, routes, pr
                     }
                 />
 
-                <StatGrid>
-                    <StatCard
-                        icon={Wallet}
-                        label="Cartera por cobrar"
-                        value={moneyShort(stats.portfolio)}
-                        hint={`${stats.active} préstamos vigentes`}
-                    />
-                    <StatCard
-                        icon={AlertTriangle}
-                        label="En mora"
-                        value={stats.overdue}
-                        hint="Con cuotas vencidas"
-                        tone="red"
-                        colorValue={stats.overdue > 0}
-                        onClick={() => applyFilters({ status: 'overdue' })}
-                    />
-                    <StatCard
-                        icon={ClipboardCheck}
-                        label="Por aprobar / desembolsar"
-                        value={stats.pending}
-                        tone="amber"
-                        onClick={() => applyFilters({ status: 'requested' })}
-                    />
-                    <StatCard icon={Banknote} label="Cobrado hoy" value={moneyShort(stats.collected_today)} tone="green" colorValue />
-                </StatGrid>
-
                 <div className="surface overflow-hidden rounded-xl">
                     <TableToolbar
                         perPage={Number(filters.per_page ?? 10)}
@@ -97,16 +69,17 @@ export default function LoansIndex({ loans, filters, stats, statuses, routes, pr
                         search={filters.search ?? ''}
                         onSearch={(search) => applyFilters({ search })}
                         searchPlaceholder="N° de préstamo, cliente o CI…"
+                        mobileFilterCount={[filters.status, filters.route, filters.product].filter(Boolean).length}
                     >
                         <SimpleSelect
-                            className="w-40"
+                            className="w-44"
                             options={statuses}
                             value={filters.status}
                             onChange={(status) => applyFilters({ status })}
                             allLabel="Todos los estados"
                         />
                         <SimpleSelect
-                            className="w-40"
+                            className="w-44"
                             options={routes}
                             value={filters.route}
                             onChange={(route) => applyFilters({ route })}

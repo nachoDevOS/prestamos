@@ -72,13 +72,12 @@ export default function PawnsIndex({ pawns, filters, statuses, categories }: Pro
                 <ErrorsAlert />
                 <div className="surface overflow-hidden rounded-xl max-md:[&_nav]:flex-wrap max-md:[&_nav]:justify-center max-md:[&_nav>a]:size-11">
                     <TableToolbar
-                        filtersBySearch
                         mobileFilterCount={[filters.status, filters.category].filter(Boolean).length}
                         perPage={Number(filters.per_page ?? 10)}
                         onPerPageChange={(n) => applyFilters({ per_page: String(n) })}
                         search={filters.search ?? ''}
                         onSearch={(search) => applyFilters({ search })}
-                        searchPlaceholder={mobile ? 'Buscar…' : 'Nº, código, CI, cliente o prenda'}
+                        searchPlaceholder="Nº, código, CI, cliente o prenda"
                     >
                         <SimpleSelect
                             className="w-44"

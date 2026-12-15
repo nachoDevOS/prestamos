@@ -107,9 +107,10 @@ export default function CustomersIndex({ customers, filters, issuedIn, genders, 
                         search={filters.search ?? ''}
                         onSearch={(search) => applyFilters({ search })}
                         searchPlaceholder="Nombre, CI, teléfono o correo…"
+                        mobileFilterCount={[filters.status].filter(Boolean).length}
                     >
                         <SimpleSelect
-                            className="w-40"
+                            className="w-44"
                             options={statusOptions}
                             value={filters.status}
                             onChange={(status) => applyFilters({ status })}

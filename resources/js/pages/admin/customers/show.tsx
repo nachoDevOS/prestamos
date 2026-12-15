@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useCan } from '@/hooks/use-can';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import AdminLayout from '@/layouts/admin/admin-layout';
 import { formatDay, formatPublicCode } from '@/lib/format';
 import { money, moneyShort, toNumber } from '@/lib/money';
@@ -443,7 +444,8 @@ function AddressFormDialog({
     types: Option[];
     googleMapsKey: string | null;
 }) {
-    const { data, setData, post, processing, errors, clearErrors } = useForm<{
+    const limits = useUploadLimits();
+    const { data, setData, post, processing, errors, clearErrors, setError } = useForm<{
         type: string;
         address: string;
         reference: string;
@@ -518,7 +520,17 @@ function AddressFormDialog({
                                 accept="image/*"
                                 capture="environment"
                                 className="sr-only"
-                                onChange={(e) => setData('photo', e.target.files?.[0] ?? null)}
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0] ?? null;
+                                    const tooLarge = file ? limits.sizeError(file) : undefined;
+                                    if (tooLarge) {
+                                        e.target.value = '';
+                                        setError('photo', tooLarge);
+                                        return;
+                                    }
+                                    clearErrors('photo');
+                                    setData('photo', file);
+                                }}
                             />
                         </label>
                     </Field>

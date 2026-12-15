@@ -20,9 +20,10 @@ export function UsersToolbar({ filters, roles, onFilter }: UsersToolbarProps) {
             search={filters.search ?? ''}
             onSearch={(search) => onFilter({ search })}
             searchPlaceholder="Buscar por nombre o correo..."
+            mobileFilterCount={[filters.role, filters.status].filter((value) => value && value !== ALL).length}
         >
             <Select value={filters.role ?? ALL} onValueChange={(role) => onFilter({ role })}>
-                <SelectTrigger className="h-control w-40">
+                <SelectTrigger className="h-control w-44">
                     <SelectValue placeholder="Rol" />
                 </SelectTrigger>
                 <SelectContent>
@@ -35,7 +36,7 @@ export function UsersToolbar({ filters, roles, onFilter }: UsersToolbarProps) {
                 </SelectContent>
             </Select>
             <Select value={filters.status ?? ALL} onValueChange={(status) => onFilter({ status })}>
-                <SelectTrigger className="h-control w-36">
+                <SelectTrigger className="h-control w-44">
                     <SelectValue placeholder="Estado" />
                 </SelectTrigger>
                 <SelectContent>

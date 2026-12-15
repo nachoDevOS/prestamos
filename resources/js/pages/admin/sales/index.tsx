@@ -1,6 +1,5 @@
 import { DataTable, EmptyRow, Td, Th } from '@/components/admin/common/data-table';
 import { PageHeader } from '@/components/admin/common/page-header';
-import { StatCard, StatGrid } from '@/components/admin/common/stat-card';
 import { TableToolbar } from '@/components/admin/common/table-toolbar';
 import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { Pagination } from '@/components/shared/pagination';
@@ -14,15 +13,14 @@ import { money } from '@/lib/money';
 import { type Paginated } from '@/types';
 import { type ListFilters, type SaleRow } from '@/types/admin/lending';
 import { Head, Link } from '@inertiajs/react';
-import { Banknote, Printer, Receipt, ShoppingCart, TrendingUp } from 'lucide-react';
+import { Printer, Receipt, ShoppingCart } from 'lucide-react';
 
 interface Props {
     sales: Paginated<SaleRow>;
     filters: ListFilters & { from?: string; to?: string };
-    stats: { today_count: number; today_total: string; month_total: string };
 }
 
-export default function SalesIndex({ sales, filters, stats }: Props) {
+export default function SalesIndex({ sales, filters }: Props) {
     const can = useCan();
     const applyFilters = useFilters('admin.sales.index', filters);
     return (
@@ -42,17 +40,6 @@ export default function SalesIndex({ sales, filters, stats }: Props) {
                         )
                     }
                 />
-                <StatGrid cols={3}>
-                    <StatCard icon={Receipt} label="Ventas de hoy" value={stats.today_count} />
-                    <StatCard icon={Banknote} label="Total de hoy" value={money(stats.today_total)} tone="green" colorValue />
-                    <StatCard
-                        icon={TrendingUp}
-                        label="Total del mes"
-                        value={money(stats.month_total)}
-                        tone="violet"
-                        className="col-span-2 xl:col-span-1"
-                    />
-                </StatGrid>
                 <div className="surface overflow-hidden rounded-xl">
                     <TableToolbar
                         perPage={Number(filters.per_page ?? 10)}

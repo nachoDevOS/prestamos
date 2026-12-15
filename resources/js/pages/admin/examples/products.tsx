@@ -115,6 +115,7 @@ export default function ExampleProducts({ products, filters, categories, stats }
                         search={filters.search ?? ''}
                         onSearch={(search) => applyFilters({ search })}
                         searchPlaceholder="Nombre, código o marca…"
+                        mobileFilterCount={[filters.category, filters.level].filter(Boolean).length}
                     >
                         <SimpleSelect
                             className="w-48"

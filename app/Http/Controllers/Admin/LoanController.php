@@ -10,11 +10,13 @@ use App\Models\CollectionRoute;
 use App\Models\CollectionVisit;
 use App\Models\Customer;
 use App\Models\Loan;
+use App\Models\LoanAttachment;
 use App\Models\LoanInstallment;
 use App\Models\LoanPayment;
 use App\Models\LoanProduct;
 use App\Models\Setting;
 use App\Services\CashRegisterService;
+use App\Services\LoanAttachmentService;
 use App\Services\LoanCalculator;
 use App\Services\LoanService;
 use App\Support\Money;
@@ -24,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,10 +38,10 @@ use Inertia\Response;
  */
 class LoanController extends Controller
 {
-    public function __construct(private LoanService $loans, private CashRegisterService $cash) {}
+    public function __construct(private LoanService $loans, private CashRegisterService $cash, private LoanAttachmentService $attachments) {}
 
     /**
-     * GET /admin/loans — Lista con filtros (estado, en mora, ruta, tipo de préstamo) e indicadores de la cartera.
+     * GET /admin/loans — Lista con filtros (estado, en mora, ruta, tipo de préstamo).
      */
     public function index(Request $request): Response
     {
@@ -56,18 +59,9 @@ class LoanController extends Controller
             ->withQueryString()
             ->through(fn (Loan $loan) => self::row($loan));
 
-        $active = Loan::active();
-
         return Inertia::render('admin/loans/index', [
             'loans' => $loans,
             'filters' => $filters,
-            'stats' => [
-                'portfolio' => Money::amount(Money::cents((clone $active)->sum('total_amount')) - Money::cents((clone $active)->sum('paid_amount'))),
-                'active' => (clone $active)->count(),
-                'overdue' => Loan::overdue()->count(),
-                'pending' => Loan::whereIn('status', [LoanStatus::Requested, LoanStatus::Approved])->count(),
-                'collected_today' => Money::amount(Money::cents(LoanPayment::valid()->whereDate('paid_at', today())->sum('amount'))),
-            ],
             'statuses' => [...LoanStatus::options(), ['id' => 'overdue', 'name' => 'En mora']],
             'routes' => CollectionRoute::orderBy('name')->get(['id', 'name']),
             'products' => LoanProduct::orderBy('name')->get(['id', 'name']),
@@ -98,7 +92,8 @@ class LoanController extends Controller
         $data = $request->validate([
             'product' => ['required', 'exists:loan_products,id'],
             'principal' => ['required', 'numeric', 'min:1', 'max:10000000'],
-            'installments' => ['required', 'integer', 'min:1', 'max:365'],
+            'term_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'loan_date' => ['nullable', ...self::loanDateRules()],
             'interest_rate' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'frequency' => ['required', Rule::enum(PaymentFrequency::class)],
             'collection_weekdays' => ['nullable', 'array'],
@@ -107,10 +102,11 @@ class LoanController extends Controller
         $product = LoanProduct::findOrFail($data['product']);
         $interestRate = isset($data['interest_rate']) ? (float) $data['interest_rate'] : (float) $product->interest_rate;
         $frequency = PaymentFrequency::from($data['frequency']);
+        $weekdays = Weekdays::normalize($data['collection_weekdays'] ?? $product->collection_weekdays);
 
         $quote = $calculator->quote(
-            Money::cents($data['principal']), $interestRate, (int) $data['installments'],
-            $frequency, CarbonImmutable::today(), Weekdays::normalize($data['collection_weekdays'] ?? $product->collection_weekdays), $product->skip_holidays,
+            Money::cents($data['principal']), $interestRate, $frequency->installmentsFor((int) $data['term_days'], count($weekdays)),
+            $frequency, isset($data['loan_date']) ? CarbonImmutable::parse($data['loan_date']) : CarbonImmutable::today(), $weekdays, $product->skip_holidays,
         );
 
         return response()->json([
@@ -133,28 +129,51 @@ class LoanController extends Controller
             'collection_route_id' => ['nullable', Rule::exists('collection_routes', 'id')->whereNull('deleted_at')],
             'previous_loan' => ['nullable', 'string', Loan::publicCodeRule()],
             'principal' => ['required', 'numeric', 'min:1', 'max:10000000'],
-            'installments' => ['required', 'integer', 'min:1', 'max:365'],
+            'term_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'loan_date' => ['required', ...self::loanDateRules()],
             'interest_rate' => ['required', 'numeric', 'min:0', 'max:500'],
             'frequency' => ['required', Rule::enum(PaymentFrequency::class)],
             'collection_weekdays' => ['required', 'array', 'min:1'],
             'collection_weekdays.*' => ['integer', 'between:1,7'],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ], ['guarantor.different' => 'El garante no puede ser el mismo cliente.'], [
-            'customer' => 'cliente', 'guarantor' => 'garante', 'loan_product_id' => 'tipo de préstamo', 'collection_route_id' => 'ruta',
-            'principal' => 'monto', 'installments' => 'plazo', 'interest_rate' => 'interés', 'frequency' => 'frecuencia de cobro', 'collection_weekdays' => 'días de cobro',
+            ...LoanAttachmentService::rules(),
+        ], ['guarantor.different' => 'El garante no puede ser el mismo cliente.', ...LoanAttachmentService::messages()], [
+            'attachment' => 'archivo', 'customer' => 'cliente', 'guarantor' => 'garante', 'loan_product_id' => 'tipo de préstamo', 'collection_route_id' => 'ruta',
+            'principal' => 'monto', 'term_days' => 'plazo', 'loan_date' => 'fecha del préstamo', 'installments' => 'plazo', 'interest_rate' => 'interés', 'frequency' => 'frecuencia de cobro', 'collection_weekdays' => 'días de cobro',
         ]);
 
-        $loan = $this->loans->request(
-            Customer::wherePublicCode($data['customer'])->firstOrFail(),
-            LoanProduct::findOrFail($data['loan_product_id']),
-            [
-                ...$data,
-                'guarantor_id' => ($data['guarantor'] ?? null) ? Customer::wherePublicCode($data['guarantor'])->value('id') : null,
-                'previous_loan_id' => ($data['previous_loan'] ?? null) ? Loan::wherePublicCode($data['previous_loan'])->value('id') : null,
-            ],
-        );
+        // El plazo se pide en días: la frecuencia y los días de cobro solo definen cuántas cuotas son
+        $product = LoanProduct::findOrFail($data['loan_product_id']);
+        $installments = PaymentFrequency::from($data['frequency'])->installmentsFor((int) $data['term_days'], count(Weekdays::normalize($data['collection_weekdays'])));
+
+        // La solicitud y sus adjuntos se registran juntos: si falla un archivo, no queda la solicitud a medias
+        $loan = DB::transaction(function () use ($data, $product, $installments): Loan {
+            $loan = $this->loans->request(
+                Customer::wherePublicCode($data['customer'])->firstOrFail(),
+                $product,
+                [
+                    ...$data,
+                    'installments' => $installments,
+                    'guarantor_id' => ($data['guarantor'] ?? null) ? Customer::wherePublicCode($data['guarantor'])->value('id') : null,
+                    'previous_loan_id' => ($data['previous_loan'] ?? null) ? Loan::wherePublicCode($data['previous_loan'])->value('id') : null,
+                ],
+            );
+            $this->attachments->attach($loan, $data['attachment'] ?? null);
+
+            return $loan;
+        });
 
         return to_route('admin.loans.show', $loan)->with('success', "Solicitud {$loan->number} registrada.");
+    }
+
+    /**
+     * Fecha del préstamo: puede ser pasada (para cargar préstamos anteriores) o futura, hasta un año.
+     *
+     * @return list<string>
+     */
+    private static function loanDateRules(): array
+    {
+        return ['date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:'.today()->addYear()->toDateString()];
     }
 
     /**
@@ -165,7 +184,7 @@ class LoanController extends Controller
         $this->loans->refreshLateFees($loan, CarbonImmutable::today());
         $loan->load([
             'customer.addresses', 'guarantor', 'product:id,name', 'route.collector:id,name', 'previousLoan:id,number',
-            'installments', 'payments.collector:id,name', 'visits.collector:id,name', 'registeredBy:id,name',
+            'installments', 'payments.collector:id,name', 'visits.collector:id,name', 'attachments.registeredBy:id,name', 'registeredBy:id,name',
             'approvedBy:id,name', 'disbursedBy:id,name',
         ]);
 
@@ -173,6 +192,7 @@ class LoanController extends Controller
             'loan' => [
                 ...self::row($loan),
                 ...$loan->only(['interest_rate', 'interest_amount', 'installment_amount', 'late_fee_paid', 'grace_days', 'late_fee_value', 'notes', 'rejection_reason', 'cancel_reason', 'approved_at', 'disbursed_at', 'paid_at', 'cancelled_at', 'first_due_date', 'last_due_date', 'created_at']),
+                'loan_date' => $loan->loan_date?->toDateString(),
                 'collection_days_label' => Weekdays::label($loan->collection_weekdays),
                 'late_fee_type' => $loan->late_fee_type->value,
                 'guarantor' => $loan->guarantor?->only(['code', 'full_name', 'document']),
@@ -205,6 +225,11 @@ class LoanController extends Controller
                 'distance_meters' => $v->distance_meters,
                 'visited_at' => $v->visited_at,
                 'collector' => $v->collector?->name,
+            ]),
+            'attachments' => $loan->attachments->map(fn (LoanAttachment $a) => [
+                ...$a->only(['code', 'original_name', 'mime_type', 'size', 'created_at']),
+                'is_image' => $a->isImage(),
+                'registered_by' => $a->registeredBy?->name,
             ]),
             'mapPoints' => $loan->customer->mapPoints(),
             'cashRegister' => $this->cash->openFor($request->user())?->only(['code', 'number']),

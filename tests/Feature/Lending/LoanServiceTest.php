@@ -3,6 +3,7 @@
 namespace Tests\Feature\Lending;
 
 use App\Enums\CashMovementType;
+use App\Enums\LateFeeType;
 use App\Enums\LoanStatus;
 use App\Enums\PaymentFrequency;
 use App\Enums\PaymentMethod;
@@ -217,6 +218,35 @@ class LoanServiceTest extends TestCase
         $this->assertSame('4.00', $first->late_fee_paid);
         $this->assertSame('50.00', $first->paid_amount);
         $this->assertSame('4.00', $payment->fresh()->applied_late_fees);
+    }
+
+    public function test_a_loan_type_without_late_fee_never_charges_it()
+    {
+        $loan = $this->activeLoan(LoanProduct::factory()->withoutLateFee()->create());
+
+        // Diez días después del primer vencimiento: la cuota figura vencida, pero sin recargo
+        $this->travelTo(CarbonImmutable::parse('2026-12-18 10:00'));
+        $this->service()->refreshLateFees($loan, CarbonImmutable::today());
+
+        $this->assertSame(LateFeeType::None, $loan->late_fee_type);
+        $this->assertSame('0.00', $loan->installments()->first()->late_fee);
+        $this->assertSame('0.00', $this->service()->summary($loan)['late_fee_pending']);
+        $this->assertGreaterThan(0, $this->service()->summary($loan)['overdue_installments']);
+    }
+
+    public function test_the_loan_type_form_saves_without_late_fee_in_zero()
+    {
+        $admin = User::factory()->withRole(PermissionCatalog::superAdmin())->create();
+
+        $this->actingAs($admin)->post(route('admin.loan-products.store'), [
+            'name' => 'Sin recargo', 'interest_rate' => 20, 'min_amount' => 100, 'default_term_days' => 24,
+            'late_fee_type' => 'none', 'late_fee_value' => 5, 'grace_days' => 3, 'collection_weekdays' => [1, 2, 3, 4, 5, 6],
+        ])->assertSessionHasNoErrors();
+
+        $type = LoanProduct::where('name', 'Sin recargo')->sole();
+        $this->assertSame(LateFeeType::None, $type->late_fee_type);
+        $this->assertSame('0.00', $type->late_fee_value);
+        $this->assertSame(0, $type->grace_days);
     }
 
     public function test_voiding_a_payment_restores_the_installments_and_takes_the_money_out()

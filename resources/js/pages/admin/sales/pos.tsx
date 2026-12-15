@@ -143,7 +143,7 @@ export default function Pos({ cashRegister, initialCart, unavailableCount }: Pro
                         inputRef={search}
                         endpoint="admin.pos.search"
                         disabled={!cashRegister}
-                        placeholder="Buscar por nombre, número o descripción… (F2)"
+                        placeholder="Buscar por nombre, número o descripción…"
                         onPick={addItem}
                         isDisabled={(product) => cart.some((item) => item.code === product.code)}
                         renderItem={(product, inCart) => <ProductResult product={product} inCart={inCart} />}

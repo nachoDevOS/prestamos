@@ -117,12 +117,14 @@ export interface LoanRow {
 export interface LoanDetail extends LoanRow {
     collection_days_label: string;
     interest_rate: string;
+    /** Fecha elegida en la solicitud: desde ella se cuentan las cuotas (null en préstamos anteriores) */
+    loan_date: string | null;
     interest_amount: string;
     installment_amount: string;
     late_fee_paid: string;
     grace_days: number;
     late_fee_value: string;
-    late_fee_type: 'fixed' | 'percent';
+    late_fee_type: LateFeeType;
     notes: string | null;
     rejection_reason: string | null;
     cancel_reason: string | null;
@@ -207,7 +209,7 @@ export interface LoanProductOption {
     skip_holidays: boolean;
     late_fee_value: string;
     grace_days: number;
-    late_fee_type: 'fixed' | 'percent';
+    late_fee_type: LateFeeType;
 }
 
 export interface Quote {
@@ -304,3 +306,17 @@ export interface CashRegisterRow {
     opened_at: string;
     closed_at: string | null;
 }
+
+/** Foto o PDF adjunto a un préstamo (LoanController@show). El archivo se abre por admin.loans.attachments.show. */
+export interface LoanAttachmentRow {
+    code: string;
+    original_name: string;
+    mime_type: string;
+    size: number;
+    is_image: boolean;
+    created_at: string;
+    registered_by: string | null;
+}
+
+/** Cómo se cobra la mora (App\\Enums\\LateFeeType). */
+export type LateFeeType = 'fixed' | 'percent' | 'none';

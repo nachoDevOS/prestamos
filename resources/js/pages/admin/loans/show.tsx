@@ -10,6 +10,7 @@ import { ToneBadge } from '@/components/admin/common/tone-badge';
 import { CustomerAvatar } from '@/components/admin/customers/customer-avatar';
 import { Panel, PanelHeader } from '@/components/admin/dashboard/panel';
 import { InstallmentsTable } from '@/components/admin/lending/installments-table';
+import { LoanAttachments } from '@/components/admin/lending/loan-attachments';
 import { paymentMarkers, placeMarkers } from '@/components/admin/lending/map-helpers';
 import { PayLoanDialog } from '@/components/admin/lending/pay-loan-dialog';
 import { ProgressBar } from '@/components/admin/lending/progress-bar';
@@ -24,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import {
     type Installment,
+    type LoanAttachmentRow,
     type LoanDetail,
     type LoanPaymentRow,
     type LoanSummary,
@@ -47,6 +49,7 @@ interface Props {
     installments: Installment[];
     payments: LoanPaymentRow[];
     visits: VisitRow[];
+    attachments: LoanAttachmentRow[];
     mapPoints: MapPoint[];
     cashRegister: OpenCashRegister;
     paymentMethods: Option[];
@@ -62,6 +65,7 @@ export default function LoanShow({
     installments,
     payments,
     visits,
+    attachments,
     mapPoints,
     cashRegister,
     paymentMethods,
@@ -231,9 +235,11 @@ export default function LoanShow({
                                     {loan.frequency_label} · {loan.collection_days_label}
                                 </Detail>
                                 <Detail label="Cuota">{money(loan.installment_amount)}</Detail>
+                                {loan.loan_date && <Detail label="Fecha del préstamo">{formatDay(loan.loan_date)}</Detail>}
                                 <Detail label="Mora">
-                                    {loan.late_fee_type === 'fixed' ? `${money(loan.late_fee_value)}/día` : `${toNumber(loan.late_fee_value)}%/día`} ·
-                                    gracia {loan.grace_days} d
+                                    {loan.late_fee_type === 'none'
+                                        ? 'Sin mora'
+                                        : `${loan.late_fee_type === 'fixed' ? `${money(loan.late_fee_value)}/día` : `${toNumber(loan.late_fee_value)}%/día`} · gracia ${loan.grace_days} d`}
                                 </Detail>
                                 <Detail label="Ruta">{loan.route ? <RouteTag name={loan.route.name} color={loan.route.color} /> : '—'}</Detail>
                                 <Detail label="Cobrador">{loan.collector ?? '—'}</Detail>
@@ -269,6 +275,8 @@ export default function LoanShow({
                             </div>
                             {loan.notes && <p className="border-t px-4 py-3 text-sm whitespace-pre-line">{loan.notes}</p>}
                         </Panel>
+
+                        <LoanAttachments loanCode={loan.code} attachments={attachments} canManage={can('prestamos.crear')} />
                     </div>
 
                     <Panel className="overflow-hidden">

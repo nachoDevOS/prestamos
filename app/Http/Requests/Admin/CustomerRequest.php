@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Customer;
+use App\Support\UploadLimits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -66,7 +67,7 @@ class CustomerRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['boolean'],
             // Foto (la guarda StorageController como .avif), máximo 3 MB. remove_photo = quitar la que tiene
-            'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,bmp,webp,gif,avif', 'max:3072'],
+            'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,bmp,webp,gif,avif', UploadLimits::rule()],
             'remove_photo' => ['nullable', 'boolean'],
         ];
     }
@@ -81,7 +82,7 @@ class CustomerRequest extends FormRequest
             'ci.regex' => 'El CI solo puede tener letras, números y guiones.',
             'phone.regex' => 'El teléfono debe tener entre 6 y 15 dígitos.',
             'phone_country_code.required_with' => 'Elige el código de país.',
-            'photo.max' => 'La foto no puede pasar de 3 MB.',
+            ...UploadLimits::messages(['photo' => 'La foto']),
         ];
     }
 

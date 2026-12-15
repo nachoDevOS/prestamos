@@ -69,7 +69,7 @@ app/
 │   │   └── HasOptions.php                        → opciones de los enumerados para selectores
 │   ├── InventoryOrigin.php                       → origen Empeño o Manual y color de etiqueta
 │   ├── InventoryStatus.php                       → disponibilidad o venta del artículo
-│   ├── LateFeeType.php                           → recargo fijo o porcentual por mora
+│   ├── LateFeeType.php                           → mora fija, porcentual o sin mora
 │   ├── LoanStatus.php                            → estados y colores del préstamo
 │   ├── PawnCategoryKind.php                      → clase de prenda y campos específicos
 │   ├── PawnItemStatus.php                        → estado de custodia de la prenda
@@ -88,6 +88,7 @@ app/
 │   │   │   ├── DashboardController.php           → indicadores de cartera, mora, caja y cobranza
 │   │   │   ├── ExampleController.php             → productos y ventas de demostración
 │   │   │   ├── InventoryController.php           → listado, precios, registro y baja manual
+│   │   │   ├── LoanAttachmentController.php      → subir, ver, descargar y quitar adjuntos del préstamo
 │   │   │   ├── LoanController.php                → cotización, solicitud, aprobación, desembolso, pagos y recibos
 │   │   │   ├── LoanProductController.php         → tipos de préstamo y condiciones
 │   │   │   ├── MonitorController.php             → ubicaciones y actividad de cobradores
@@ -142,6 +143,7 @@ app/
 │   ├── Holiday.php                               → día excluible del calendario de cobro
 │   ├── InventoryItem.php                         → unidad o lote a la venta con origen y precio
 │   ├── Loan.php                                  → capital, saldo y estado del préstamo
+│   ├── LoanAttachment.php                        → foto o PDF adjunto al préstamo, en disco privado
 │   ├── LoanInstallment.php                       → cuota, vencimiento, mora y pagos acumulados
 │   ├── LoanPayment.php                           → recibo de cobro de un préstamo
 │   ├── LoanPaymentAllocation.php                 → distribución del pago entre cuotas
@@ -167,6 +169,7 @@ app/
 ├── Services/
 │   ├── CashRegisterService.php                   → apertura, pagos, saldos por medio y arqueo
 │   ├── InventoryService.php                      → registro por unidad, edición y baja bajo bloqueo
+│   ├── LoanAttachmentService.php                 → validación, guardado privado y baja lógica de adjuntos
 │   ├── LoanCalculator.php                        → cotización, reparto y vencimientos de cuotas
 │   ├── LoanService.php                           → ciclo del préstamo, mora, cobros y anulaciones
 │   ├── PawnContractService.php                   → emisión del contrato PDF y miniaturas
@@ -181,6 +184,7 @@ app/
     ├── PaymentSplit.php                          → validación y desglose de efectivo y QR
     ├── PermissionCatalog.php                     → lectura del catálogo y matriz de permisos
     ├── SalePrice.php                             → validación del precio entero y sugerencia por avalúo
+    ├── UploadLimits.php                          → topes de subida en reglas, mensajes y pantallas (§20)
     └── Weekdays.php                              → días de la semana para la cobranza
 ```
 
@@ -199,6 +203,8 @@ routes/
 bootstrap/app.php              → rutas, middleware y páginas de error
 config/inertia.php             → ubicación de las páginas Inertia
 config/roles.php               → catálogo de permisos y roles iniciales (§8)
+config/filesystems.php         → discos; FILESYSTEM_DISK define dónde se guarda todo
+config/uploads.php             → tope de subida desde UPLOAD_MAX_MB (§20)
 config/permission.php          → modelos y opciones de Spatie
 database/migrations/           → estructura y migraciones de datos
 database/seeders/              → carga inicial y datos de ejemplo
@@ -260,10 +266,13 @@ resources/js/
 │   │   │   ├── user-info.tsx                     → identidad del usuario
 │   │   │   └── user-menu-content.tsx             → opciones personales y salida
 │   │   ├── lending/
+│   │   │   ├── attachment-picker.tsx             → selección de una foto o PDF para la solicitud
 │   │   │   ├── customer-picker.tsx               → buscador y selección de cliente
 │   │   │   ├── denomination-counter.tsx          → conteo de efectivo por denominación
 │   │   │   ├── installments-table.tsx            → detalle del calendario de cuotas
 │   │   │   ├── kind-icon.tsx                     → ícono según la clase de prenda
+│   │   │   ├── loan-attachments.tsx              → panel de archivos en la ficha del préstamo
+│   │   │   ├── loan-request-confirm.tsx          → resumen detallado antes de registrar la solicitud
 │   │   │   ├── manual-inventory-dialog.tsx       → alta y edición manual con foto y margen por unidad
 │   │   │   ├── map-helpers.ts                    → marcadores de lugares, cobros y visitas
 │   │   │   ├── pawn-interest-adjustment.tsx      → formulario de ajuste mensual de interés
@@ -297,7 +306,8 @@ resources/js/
 │       └── …                                     → controles básicos como Button, Dialog, Input y Select
 ├── hooks/
 │   ├── use-can.ts                                → consulta de permisos en pantalla
-│   └── use-filters.ts                            → filtros y paginación en la URL
+│   ├── use-filters.ts                            → filtros y paginación en la URL
+│   └── use-upload-limits.ts                      → tope de subida para avisar antes de enviar
 ├── layouts/
 │   ├── admin/
 │   │   ├── admin-layout.tsx                      → marco del panel interno
@@ -335,9 +345,9 @@ resources/js/
 │   │   ├── inventory/
 │   │   │   └── index.tsx                         → origen, filtros, alta manual, precios, bajas y selección para venta
 │   │   ├── loans/
-│   │   │   ├── create.tsx                        → cotización y solicitud de préstamo
+│   │   │   ├── create.tsx                        → fecha, cotización, resumen, solicitud y archivos del préstamo
 │   │   │   ├── index.tsx                         → cartera y filtros de préstamos
-│   │   │   └── show.tsx                          → cuotas, cobros, visitas y decisiones sobre el préstamo
+│   │   │   └── show.tsx                          → cuotas, cobros, visitas, archivos y decisiones sobre el préstamo
 │   │   ├── monitor/
 │   │   │   └── index.tsx                         → mapa y actividad de cobradores
 │   │   ├── pawns/
@@ -404,6 +414,7 @@ tests/Feature/
 │   ├── InventoryManualTest.php                   → origen, permisos, foto, auditoría, baja y venta manual
 │   ├── InventorySaleTest.php                     → búsquedas, carrito, cobros, permisos e historial
 │   ├── LendingScreensTest.php                    → acceso y datos de pantallas operativas
+│   ├── LoanAttachmentTest.php                    → adjuntos: alta, acceso privado, tope del .env y baja lógica
 │   ├── LoanServiceTest.php                       → ciclo del préstamo, cuotas, mora, cobros y caja
 │   ├── MetalPricesSettingTest.php                → configuración de precios de metales
 │   ├── PawnServiceTest.php                       → pendientes, contratos, intereses, pagos y adjudicación
@@ -669,8 +680,9 @@ Así el sistema va igual de rápido con 50 registros o con 500.000.
 - **"Mostrar N registros"** (10, 15, 25, 50, 100): `perPage()` en `app/Http/Controllers/Controller.php`.
   Solo acepta esos valores, así nadie puede pedir `?per_page=100000`.
 - **Buscador**: busca al presionar **Enter** o tras **3 segundos** sin escribir (no con cada letra). Se cambia en `SEARCH_DELAY`.
-- **Barra de arriba de la tabla** (Mostrar + filtros a la izquierda, buscador a la derecha):
-  `components/admin/common/table-toolbar.tsx`. Para una tabla nueva, úsala igual que en `users-toolbar.tsx`.
+- **Barra de arriba de la tabla** (Mostrar a la izquierda; filtros pegados al buscador a la derecha):
+  `components/admin/common/table-toolbar.tsx`. Para una tabla nueva con filtros, úsala igual que en
+  `pages/admin/pawns/index.tsx`: pasá `mobileFilterCount` y dale `w-44` a los selectores (`w-52` si el texto es largo).
 - **Paginación de abajo** (1, 2, 3…): `components/shared/pagination.tsx`.
 
 
@@ -850,7 +862,7 @@ En **Empeños**, buscá por cliente, CI, número, código o prenda. Abrí **Filt
 
 En un empeño vigente, revisá el total de rescate y la fecha límite arriba. En **Cobros**, tocá el último mes que querés cobrar, revisá el subtotal y elegí **Cobrar interés**. **Prendas** muestra los artículos y sus avalúos. **Detalles** reúne al cliente, el contrato y las condiciones. Al registrar o editar, podés elegir **Agregar otra prenda** debajo de la última.
 
-En las pantallas que usen [TableToolbar](resources/js/components/admin/common/table-toolbar.tsx), pasá `mobileFilterCount` con la cantidad de filtros activos para agruparlos bajo **Filtros** en celular. El valor cero también habilita el botón. Si se omite esta propiedad, se mantiene la barra habitual.
+Todas las pantallas con filtros que usan [TableToolbar](resources/js/components/admin/common/table-toolbar.tsx) pasan `mobileFilterCount` con la cantidad de filtros activos. En celular, los filtros se agrupan bajo **Filtros** y el buscador muestra "Buscar…". El valor cero también habilita el botón. Las tablas sin filtros omiten esta propiedad y mantienen la barra habitual. En escritorio, `filtersBySearch` viene activo por defecto y acerca los filtros al buscador.
 
 ### Cómo cobrar desde la ficha
 
@@ -958,7 +970,7 @@ Al actualizar una instalación, ejecutá `php artisan migrate --no-interaction` 
 
 ### Historial y recibos
 
-Con `ventas.ver`, elegí **Imprimir recibo** en el aviso de venta o **Recibo** en **Ventas → Historial de ventas**. También podés acceder desde un artículo vendido en Inventario. El historial permite buscar por número de venta, comprador, nombre o número del artículo. Las fechas incluyen ambos días. Los indicadores de hoy y del mes siguen el calendario de Laravel y son independientes de los filtros. La [anulación de ventas](docs/pendientes/anulacion-de-ventas.md) queda pendiente.
+Con `ventas.ver`, elegí **Imprimir recibo** en el aviso de venta o **Recibo** en **Ventas → Historial de ventas**. También podés acceder desde un artículo vendido en Inventario. El historial permite buscar por número de venta, comprador, nombre o número del artículo. Las fechas incluyen ambos días. La [anulación de ventas](docs/pendientes/anulacion-de-ventas.md) queda pendiente.
 
 ## 16. Registro manual de inventario
 
@@ -968,7 +980,7 @@ En **Operaciones → Inventario**, el filtro **Todos los orígenes** permite ver
 
 1. Con `inventario.crear`, elegí **Registrar artículo**. Ingresá el nombre, elegí una categoría activa y agregá una descripción si hace falta.
 2. Indicá el costo por unidad desde Bs 0, con hasta dos decimales, y el precio de venta por unidad en bolivianos enteros positivos de hasta 12 cifras. El margen mostrado es el precio menos el costo, antes de descuentos. **Registrar, editar o dar de baja no mueve caja.** El costo sirve para calcular el margen y el valor del inventario.
-3. Elegí una cantidad de 1 a 50. Podés subir o tomar una foto de hasta 3 MB. Al confirmar, todas las unidades se guardan juntas, disponibles y con el mismo archivo de foto. Cada una recibe su número y su código público.
+3. Elegí una cantidad de 1 a 50. Podés subir o tomar una foto dentro del [límite de fotos](#20-límites-de-subida). Al confirmar, todas las unidades se guardan juntas, disponibles y con el mismo archivo de foto. Cada una recibe su número y su código público.
 4. Por ejemplo, tres relojes de Bs 82,75 de costo y Bs 120 de precio dejan un margen estimado de Bs 37,25 por reloj. Si se generan los números IN-000010 a IN-000012, podés vender solo IN-000011 y conservar los otros dos disponibles. El [punto de venta](#15-venta-de-artículos-del-inventario) cobra ambos orígenes de la misma manera.
 
 ### Editar o dar de baja
@@ -980,3 +992,62 @@ En **Operaciones → Inventario**, el filtro **Todos los orígenes** permite ver
 ### Actualización de instalaciones existentes
 
 La [migración de origen](database/migrations/2026_12_14_193210_add_origin_to_inventory_items_table.php) clasifica como `pawn` las filas con `pawn_item_id` y como `manual` las demás, incluidas las bajas. La [migración de permisos](database/migrations/2026_12_14_193210_grant_manual_inventory_permissions.php) conserva el permiso histórico de venta bajo el nombre `inventario.crear_legacy` con baja lógica para evitar que se reactiven sus asignaciones. Sincroniza el catálogo y concede `inventario.crear` e `inventario.eliminar` a los roles con `inventario.editar`. El retroceso de permisos conserva las asignaciones porque pueden haberse modificado desde el panel.
+
+## 17. Archivos adjuntos de préstamos
+
+En **Préstamos → Nueva solicitud**, el bloque **Archivo (opcional)** permite adjuntar **una** foto (JPG, PNG o WEBP) o un PDF, como el CI, una boleta o una garantía. El peso máximo es el de `UPLOAD_MAX_MB` ([§20](#20-límites-de-subida)) y cada préstamo admite hasta 10 adjuntos vigentes (`LoanAttachment::MAX_PER_LOAN`). La solicitud y el archivo se registran juntos. Si el archivo se rechaza, no se crea la solicitud ni queda nada guardado.
+
+En la ficha del préstamo, el panel **Archivos** lista nombre, tamaño, fecha y quién lo subió.
+
+- Con `prestamos.ver` se abre en otra pestaña o se descarga.
+- Con `prestamos.crear` se sube **un archivo por vez** con **Subir** y se quita con **Quitar**.
+- Quitar es una baja lógica: se conservan el archivo, quién lo quitó y su rol, y vuelve a haber lugar para otro.
+
+### Dónde se guardan
+
+Los adjuntos se guardan en el mismo disco que el resto del sistema, el de `FILESYSTEM_DISK` (S3 en producción), bajo `loans/AAAA-MM/`. [LoanAttachmentService](app/Services/LoanAttachmentService.php) los sube como **privados**, aunque el disco `s3` suba las fotos como públicas, y con un nombre aleatorio. El sistema nunca comparte su dirección. [LoanAttachmentController](app/Http/Controllers/Admin/LoanAttachmentController.php) los lee del disco y los entrega después de revisar el permiso y que el archivo pertenezca a ese préstamo. Cada adjunto recuerda su disco, así que si se cambia `FILESYSTEM_DISK`, los anteriores se siguen abriendo desde el disco original.
+
+**Revisá el bucket.** La subida privada depende de que el bucket respete las ACL de cada objeto. Si el bucket entero es público, por política o por un dominio público como en R2, los adjuntos también quedan accesibles para quien tenga la dirección exacta. En ese caso, bloqueá el acceso público a la carpeta `loans/` en la configuración del bucket.
+
+Al actualizar una instalación, ejecutá `php artisan migrate --no-interaction` para crear la tabla `loan_attachments`.
+
+## 18. Tipos de préstamo sin mora
+
+En **Catálogos → Tipos de préstamo**, el **Tipo de mora** puede ser **Monto fijo por día**, **% de la cuota por día** o **Sin mora**. Con **Sin mora**, el formulario oculta el valor y los días de gracia, y [LoanProductRequest](app/Http/Requests/Admin/LoanProductRequest.php) los guarda en cero.
+
+Cada préstamo copia la regla de mora de su tipo al registrarse. Cambiar un tipo a **Sin mora** solo afecta a las solicitudes nuevas. Los préstamos existentes conservan su regla. En un préstamo sin mora, [LoanService::refreshLateFees](app/Services/LoanService.php) no genera recargo. Las cuotas atrasadas siguen figurando como vencidas y el préstamo aparece en el filtro **En mora**.
+
+Por ejemplo, una cuota de Bs 50 que vence el martes y se cobra diez días después sigue siendo de Bs 50.
+
+## 19. Plazo de los préstamos
+
+En la solicitud, el **Plazo (días)** arranca con los **Días del préstamo** del tipo y se puede ajustar para cada cliente. El enlace **usar** vuelve al valor sugerido. La frecuencia y los días de cobro no cambian el plazo: solo lo reparten en cuotas. Debajo del campo se ven las cuotas y los días de cobro que resultan. [PaymentFrequency::installmentsFor](app/Enums/PaymentFrequency.php) hace la cuenta. El servidor la repite al simular y al registrar, y no acepta un número de cuotas enviado directamente.
+
+| 24 días, Lun a Sáb | Cuotas | Días de cobro |
+|---|---|---|
+| Diario | 24 diarias | 24 |
+| Semanal | 4 semanales | 24 |
+| Quincenal | 2 quincenales | 26 |
+| Mensual | 1 mensual | 26 |
+
+Cuando la división no es exacta, se redondea a la cuota más cercana. Por ejemplo, 36 días cobrados semanalmente son 6 cuotas.
+
+### Fecha del préstamo y resumen
+
+Junto al tipo de préstamo se elige la **Fecha del préstamo**. Arranca en hoy y puede ser anterior, para cargar préstamos ya entregados, o posterior, hasta un año. La simulación y el desembolso cuentan las cuotas desde esa fecha. La caja registra la salida el día real del desembolso. Con una fecha pasada, el formulario y el resumen avisan que habrá cuotas vencidas: al desembolsar, esas cuotas pueden sumar mora. Los préstamos anteriores a este cambio no tienen fecha y cuentan desde el desembolso.
+
+**Registrar solicitud** abre un resumen con el cliente, el garante, las condiciones, los importes, la primera y la última cuota, la renovación, los archivos y las observaciones. **Confirmar y registrar** envía la solicitud. Si el servidor rechaza algún dato, el resumen se cierra para mostrar el error en el formulario.
+
+## 20. Límites de subida
+
+Un solo valor del `.env` limita el peso de **toda** foto o archivo: clientes, fachadas, prendas, inventario, visitas del cobrador y adjuntos de préstamos.
+
+```
+UPLOAD_MAX_MB=5
+```
+
+[config/uploads.php](config/uploads.php) lo lee y [UploadLimits](app/Support/UploadLimits.php) arma la regla y el mensaje. Por ejemplo: "La foto no puede pesar más de 5 MB." Las pantallas reciben el mismo tope como `uploads` y avisan antes de enviar mediante [useUploadLimits](resources/js/hooks/use-upload-limits.ts). El servidor valida siempre.
+
+- Después de cambiar el `.env` en producción, ejecutá `php artisan config:clear` o volvé a generar la caché con `php artisan config:cache`.
+- **PHP también limita.** `upload_max_filesize` es el tope por archivo y `post_max_size` el de todo el envío, en `php.ini`. Deben ser iguales o mayores que `UPLOAD_MAX_MB`. Un empeño con varias prendas envía todas sus fotos juntas, así que `post_max_size` tiene que alcanzar para el total.
+- Para un campo de subida nuevo, usá `UploadLimits::rule()` y `UploadLimits::messages()` en la validación, y `useUploadLimits().sizeError(file)` en la pantalla.

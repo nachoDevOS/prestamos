@@ -11,6 +11,7 @@ import { KindIcon } from '@/components/admin/lending/kind-icon';
 import InputError from '@/components/shared/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useUploadLimits } from '@/hooks/use-upload-limits';
 import { money, toNumber } from '@/lib/money';
 import { useStorageUrl } from '@/lib/storage';
 import { cn } from '@/lib/utils';
@@ -444,9 +445,11 @@ function AddFeature({ onAdd }: { onAdd: (name: string) => void }) {
     );
 }
 
-/** Cuadro para tomar o elegir la foto, con vista previa. */
+/** Cuadro para tomar o elegir la foto, con vista previa. Rechaza fotos más pesadas que UPLOAD_MAX_MB. */
 function PhotoInput({ photo, existing, onChange }: { existing: string | null; photo: File | null; onChange: (photo: File | null) => void }) {
     const [preview, setPreview] = useState<string | null>(null);
+    const [tooLarge, setTooLarge] = useState<string>();
+    const limits = useUploadLimits();
 
     useEffect(() => {
         if (!photo) {
@@ -460,25 +463,32 @@ function PhotoInput({ photo, existing, onChange }: { existing: string | null; ph
     }, [photo]);
 
     return (
-        <label className="hover:bg-muted text-muted-foreground focus-within:ring-ring/40 flex size-18 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed text-xs focus-within:ring-2 max-md:w-full max-md:flex-row">
-            {preview || existing ? (
-                <img src={preview ?? existing ?? undefined} alt="Foto de la prenda" className="size-full object-cover" />
-            ) : (
-                <>
-                    <Camera className="size-4" />
-                    Subir foto
-                </>
-            )}
-            <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onChange(file);
-                }}
-            />
-        </label>
+        <div className="grid gap-1">
+            <label className="hover:bg-muted text-muted-foreground focus-within:ring-ring/40 flex size-18 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed text-xs focus-within:ring-2 max-md:w-full max-md:flex-row">
+                {preview || existing ? (
+                    <img src={preview ?? existing ?? undefined} alt="Foto de la prenda" className="size-full object-cover" />
+                ) : (
+                    <>
+                        <Camera className="size-4" />
+                        Subir foto
+                    </>
+                )}
+                <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        const error = limits.sizeError(file);
+                        setTooLarge(error);
+                        if (!error) onChange(file);
+                    }}
+                />
+            </label>
+            <InputError message={tooLarge} />
+        </div>
     );
 }
